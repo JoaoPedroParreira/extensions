@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ultimate AI Chat Exporter</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="logo">
+          <span class="logo-dot"></span>
+        </div>
+        <div>
+          <h1>Ultimate AI Chat Exporter</h1>
+          <p class="subtitle">Exporta a conversa ativa em segundos</p>
+        </div>
+      </header>
+
+      <section class="card">
+        <div class="label">Conversa detetada</div>
+        <div id="conversation-title" class="conversation-title">A carregar...</div>
+      </section>
+
+      <section class="card options">
+        <label class="option-row">
+          <input id="include-timestamps" type="checkbox" />
+          <span>Incluir timestamps</span>
+        </label>
+
+        <div class="option-row">
+          <label for="format-select">Formato</label>
+          <select id="format-select">
+            <option value="md">Markdown (.md)</option>
+            <option value="txt">Texto (.txt)</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="card status">
+        <div id="status-message">Pronto para exportar.</div>
+        <div class="progress">
+          <div id="progress-bar" class="progress-bar"></div>
+        </div>
+      </section>
+
+      <button id="export-button" class="primary">Exportar conversa</button>
+      <p class="footer">Dica: mantenha a sidebar aberta para melhor deteção.</p>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

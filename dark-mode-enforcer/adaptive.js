@@ -1,5 +1,4 @@
-/* Repair light islands inside native-dark pages without a root filter.
-   Changes are limited to paint: no layout, positioning, or media transforms. */
+/* Recolor light surfaces and keep their text readable without a root filter. */
 (() => {
     'use strict';
     const root = document.documentElement;
@@ -15,6 +14,21 @@
         return values?.length >= 3 ? values : null;
     }
     function luma(values) { return values[0] * .299 + values[1] * .587 + values[2] * .114; }
+    function effectiveBackground(element) {
+        const backdrop = [0, 0, 0];
+        let uncovered = 1;
+        // Work from the text outward so an opaque surface shields artwork behind it.
+        for (let node = element; node && uncovered > 0; node = node.parentElement) {
+            const computed = getComputedStyle(node);
+            if (computed.backgroundImage !== 'none') return null;
+            const color = rgb(computed.backgroundColor);
+            if (!color) continue;
+            const alpha = color[3] ?? 1;
+            for (let i = 0; i < 3; i++) backdrop[i] += color[i] * alpha * uncovered;
+            uncovered *= 1 - alpha;
+        }
+        return uncovered === 0 ? backdrop : null;
+    }
     function inspect(element) {
         if (!element.matches(selector) || element.closest('svg, picture, canvas, video, [role="img"]')) return;
         element.removeAttribute('data-dme-adaptive-bg');
@@ -25,21 +39,14 @@
         if (original.backgroundImage === 'none' && background && (background[3] ?? 1) > .5 && luma(background) > 180) {
             element.setAttribute('data-dme-adaptive-bg', '');
         }
-        if (!element.closest('[data-dme-adaptive-bg]')) return;
         const foreground = rgb(getComputedStyle(element).color);
         if (!foreground) return;
-        const ancestors = [];
-        for (let node = element; node; node = node.parentElement) ancestors.unshift(node);
-        let backdrop = [255, 255, 255];
-        for (const ancestor of ancestors) {
-            const computed = getComputedStyle(ancestor);
-            // Photos/gradients cannot be safely evaluated as a solid canvas.
-            if (computed.backgroundImage !== 'none') return;
-            const c = rgb(computed.backgroundColor);
-            if (c) backdrop = backdrop.map((v, i) => c[i] * c[3] + v * (1 - c[3]));
-        }
+        const backdrop = effectiveBackground(element);
+        if (!backdrop) return;
+        const alpha = foreground[3] ?? 1;
+        const visible = backdrop.map((channel, i) => foreground[i] * alpha + channel * (1 - alpha));
+        if (DME.contrast(visible, backdrop) >= 4.5) return;
         const readable = DME.readable(foreground, backdrop);
-        if (readable.every((v, i) => v === foreground[i])) return;
         const key = readable.join('-');
         element.setAttribute('data-dme-adaptive-ink', key);
         if (!inkRules.has(key)) {

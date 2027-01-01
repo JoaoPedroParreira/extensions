@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="pt-PT">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Media Downloader</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><div class="brand"><span class="brand-icon" aria-hidden="true">↓</span><div><h1>Media Downloader</h1><p id="pageHost">A detetar conteúdo…</p></div></div><button id="themeBtn" class="icon-btn" aria-label="Alternar tema" title="Alternar tema">◐</button></header>
+<section class="tools" aria-label="Ferramentas"><button id="refreshBtn">↻ Atualizar</button><button id="scrollBtn">↓ Explorar página</button><button id="screenshotBtn">▣ Captura</button></section>
+<nav class="tabs" aria-label="Tipo de conteúdo"><button class="tab active" data-tab="images" aria-pressed="true">Imagens <span id="imgCount">0</span></button><button class="tab" data-tab="videos" aria-pressed="false">Vídeos <span id="vidCount">0</span></button></nav>
+<section class="filters"><input id="search" type="search" placeholder="Pesquisar nome ou endereço…" aria-label="Pesquisar conteúdo"><div class="filter-row"><label>Tamanho <select id="minSize"><option value="0">Todos</option><option value="200" selected>200 px +</option><option value="500">500 px +</option><option value="1000">1000 px +</option></select></label><label>Ordenar <select id="sort"><option value="discovery">Deteção</option><option value="size">Maior primeiro</option><option value="name">Nome</option></select></label></div></section>
+<main><div id="mediaList" class="media-list" aria-busy="true"><p class="empty">A procurar conteúdo na página…</p></div><button id="moreBtn" class="hidden">Mostrar mais</button></main>
+<footer><label class="select-all"><input id="selectAll" type="checkbox"> Selecionar visíveis</label><button id="downloadSelected" class="primary" disabled>Descarregar (0)</button></footer>
+<div id="status" role="status" aria-live="polite" class="hidden"></div>
+<script src="media-utils.js"></script><script src="popup.js"></script>
+</body></html>

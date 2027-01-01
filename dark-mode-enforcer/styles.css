@@ -1,0 +1,153 @@
+/* Sheets uses direct colors and canvas paint conversion, never a parent
+   inversion: photos, avatars and colored icons retain their original colors. */
+html[data-dme-scope="sheets"],
+html[data-dme-scope="sheets"] body,
+html[data-dme-scope="sheets"] :is(#docs-chrome, #docs-titlebar-container, #docs-menubars, #docs-menubar, #docs-toolbar-wrapper, #docs-toolbar, #docs-editor, #docs-editor-container, #docs-sheet-tab-bar, .docs-sheet-tab, .docs-sheet-tab-bar, .waffle-formula-bar, .waffle-name-box, .grid-container, [data-dme-surface]) {
+    background-color: var(--dme-background) !important;
+    color: #e8e8ee !important;
+    border-color: var(--dme-border) !important;
+}
+html[data-dme-scope="sheets"] :is(.goog-toolbar, .goog-menu, .goog-menuitem, .goog-menuitem-content, .docs-sheet-tab-name, .menu-button, .goog-toolbar-button, .goog-toolbar-menu-button, .goog-toolbar-combo-button, .goog-menu-button, .waffle-formula-bar input, .waffle-name-box input, #docs-title-input, .docs-title-input, .docs-title-input-label) {
+    background-color: var(--dme-raised) !important;
+    color: #e8e8ee !important;
+    border-color: var(--dme-border) !important;
+}
+html[data-dme-scope="sheets"] :is(.goog-menuitem:hover, .goog-toolbar-button-hover, .docs-sheet-active-tab) {
+    background-color: var(--dme-border) !important;
+    color: #ffffff !important;
+}
+html[data-dme-scope="sheets"] :is(.goog-toolbar-button-inner-box, .goog-toolbar-menu-button-caption, .goog-toolbar-combo-button-caption, .goog-menu-button-caption, .menu-button-caption, .docs-sheet-tab-name) {
+    color: #e8e8ee !important;
+}
+/* Sheets monochrome toolbar icons are sprites; only those need compensation. */
+html[data-dme-scope="sheets"] :is(.goog-toolbar, #docs-menubar, .waffle-formula-bar) .docs-icon-img {
+    filter: invert(1) grayscale(1) !important;
+}
+
+html[data-dme-scope="sheets"] :is(
+    #docs-titlebar-share-client-button, #docs-titlebar-buttons,
+    .docs-titlebar-buttons, .docs-titlebar-share-client,
+    #docs-bottombar, #docs-sheet-tab-bar,
+    #waffle-formula-bar, #formula-bar, #t-formula-bar-input,
+    .waffle-formula-bar, .waffle-formula-bar-container,
+    .input-box, .cell-input, .cell-input-input,
+    .docs-sheet-tab-bar-container, .docs-sheet-tab-bar,
+    .docs-sheet-all-sheets, .docs-sheet-add-button,
+    .docs-sheet-tab-scroll-buttons,
+    [class*="docs-titlebar-buttons"], [class*="waffle-formula"],
+    [class*="docs-sheet-tab-bar"], [class*="waffle-scrollbar"],
+    .horizontal-scrollbar, .vertical-scrollbar
+) {
+    background-color: var(--dme-background) !important;
+    color: #e8e8ee !important;
+    border-color: var(--dme-border) !important;
+}
+html[data-dme-scope="sheets"] :is(
+    #docs-chrome, #docs-bottombar, #waffle-formula-bar, #formula-bar,
+    .waffle-formula-bar, .docs-sheet-tab-bar
+) :is(button, [role="button"], input, textarea, [contenteditable="true"]) {
+    background-color: var(--dme-raised) !important;
+    color: #e8e8ee !important;
+    border-color: var(--dme-border) !important;
+}
+html[data-dme-scope="sheets"] :is(#docs-chrome, #docs-bottombar) :is(button, [role="button"]):hover {
+    background-color: var(--dme-border) !important;
+}
+html[data-dme-scope="sheets"] {
+    color-scheme: dark;
+}
+html[data-dme-scope="sheets"] * {
+    scrollbar-color: var(--dme-border) var(--dme-background);
+}
+html[data-dme-scope="sheets"] ::-webkit-scrollbar,
+html[data-dme-scope="sheets"] ::-webkit-scrollbar-track,
+html[data-dme-scope="sheets"] ::-webkit-scrollbar-corner {
+    background-color: var(--dme-background) !important;
+}
+html[data-dme-scope="sheets"] ::-webkit-scrollbar-thumb {
+    background-color: var(--dme-border) !important;
+    border: 2px solid var(--dme-background);
+    border-radius: 8px;
+}
+
+
+/* Fallback for light fills in generated UI wrappers and their pseudo-elements.
+   Tags are assigned only to bright, solid backgrounds; images are excluded. */
+html[data-dme-scope="sheets"] [data-dme-ui-light],
+html[data-dme-scope="sheets"] [data-dme-ui-before]::before,
+html[data-dme-scope="sheets"] [data-dme-ui-after]::after {
+    background-color: var(--dme-background) !important;
+    border-color: var(--dme-border) !important;
+    color: #e8e8ee !important;
+}
+html[data-dme-scope="sheets"] :is(
+    .waffle-scrollbar-junction, .waffle-scrollbar-filler,
+    .docs-sheet-tab-bar-filler, .docs-sheet-tab-bar-spacer,
+    .docs-sheet-tab-bar-scroll-left, .docs-sheet-tab-bar-scroll-right
+) {
+    background-color: var(--dme-background) !important;
+    border-color: var(--dme-border) !important;
+}
+
+/* Floating panels must have an opaque surface: never expose the grid below. */
+html[data-dme-scope="sheets"] :is(
+    [role="dialog"], [role="alertdialog"], [role="menu"], [role="tooltip"],
+    .modal-dialog, .modal-dialog-content, .modal-dialog-title,
+    .goog-tooltip, .docs-bubble, .docs-callout, .docs-material-gm-dialog,
+    .docs-security-dialog, .docs-security-limitations-dialog,
+    [data-dme-ui-panel]
+) {
+    background-color: var(--dme-raised) !important;
+    background-image: none !important;
+    color: #e8e8ee !important;
+    border-color: var(--dme-border) !important;
+}
+html[data-dme-scope="sheets"] :is([role="dialog"], [role="alertdialog"], .modal-dialog, [data-dme-ui-panel]) {
+    box-shadow: 0 8px 28px #0009;
+}
+html[data-dme-scope="sheets"] [data-dme-ui-gradient] {
+    background-image: none !important;
+    background-color: var(--dme-background) !important;
+}
+
+/* Native-dark pages: only solid light surfaces and unreadable neutral text.
+   Never apply filter to an ancestor, so dropdown positioning and photos stay intact. */
+html[data-dme-scope="adaptive"] [data-dme-adaptive-bg] {
+    background-color: var(--dme-background) !important;
+}
+html[data-dme-scope="adaptive"] [data-dme-adaptive-ink="text"] {
+    color: #e8e8ee !important;
+}
+html[data-dme-scope="adaptive"] [data-dme-adaptive-ink="link"] {
+    color: #8ab4f8 !important;
+}
+
+html[data-dme-scope="adaptive"] {
+    background-color: var(--dme-background) !important;
+    color-scheme: dark;
+}
+
+
+
+
+/* Synchronous color inspection must see the original endpoints of transitions,
+   not a halfway animation caused by our temporary measurement attributes. */
+html[data-dme-measuring], html[data-dme-measuring] *,
+html[data-dme-inspecting], html[data-dme-inspecting] * {
+    transition: none !important;
+}
+
+/* Keep converted paint stable while preserving common motion/hover effects.
+   Native-dark pages have no adaptive scope and keep their original transitions. */
+html[data-dme-scope="adaptive"] [data-dme-adaptive-bg],
+html[data-dme-scope="adaptive"] [data-dme-adaptive-ink] {
+    transition-property: opacity, transform, box-shadow, filter !important;
+}
+
+/* Docs page surfaces only: native-dark chrome and dark document pages stay original. */
+html[data-dme-docs-paint] [data-dme-docs-light] { background-color: #121317 !important; }
+html[data-dme-docs-paint][data-dme-docs-theme="black"] [data-dme-docs-light] { background-color: #000 !important; }
+html[data-dme-docs-paint][data-dme-docs-theme="purple"] [data-dme-docs-light] { background-color: #1e1528 !important; }
+html[data-dme-docs-paint][data-dme-docs-theme="blue"] [data-dme-docs-light] { background-color: #0f192a !important; }
+html[data-dme-docs-paint][data-dme-docs-theme="warm"] [data-dme-docs-light] { background-color: #201913 !important; }
+html[data-dme-docs-paint][data-dme-docs-theme="yellow"] [data-dme-docs-light] { background-color: #231c0d !important; }

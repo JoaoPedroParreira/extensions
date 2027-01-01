@@ -1,0 +1,74 @@
+{
+  "manifest_version": 3,
+  "name": "Dark Mode Enforcer",
+  "version": "1.4.0",
+  "description": "Forces a dark background on bright websites to protect your eyes.",
+  "permissions": [
+    "activeTab",
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Dark Mode Enforcer"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "css": [
+        "styles.css"
+      ],
+      "js": [
+        "settings.js",
+        "content.js",
+        "adaptive.js"
+      ],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://docs.google.com/spreadsheets/*"
+      ],
+      "js": [
+        "sheets-paint.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://docs.google.com/spreadsheets/*"
+      ],
+      "js": [
+        "sheets-ui.js"
+      ],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://docs.google.com/document/*"
+      ],
+      "js": [
+        "docs-paint.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://docs.google.com/document/*"
+      ],
+      "js": [
+        "docs.js"
+      ],
+      "run_at": "document_end"
+    }
+  ]
+}

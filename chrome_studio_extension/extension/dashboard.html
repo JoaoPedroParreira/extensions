@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Video Studio · Painel Chrome</title><link rel="stylesheet" href="panel.css"></head>
+<body class="dashboard"><header><img src="icons/48.png" width="36" height="36" alt=""><div><h1>Video Studio</h1><p>Chrome Companion <span>experimental</span></p></div><button id="dashboard" hidden>Abrir painel</button></header>
+<main><section><div class="row"><h2>Ligação local</h2><b id="connection" class="pill">A ligar…</b><button id="connect">Ligar</button></div><p id="folder" class="muted"></p><p id="notice" role="status"></p><p id="error" role="alert"></p></section>
+<section><h2>YouTube Studio automático</h2><div class="row"><select id="tabs" aria-label="Separador Studio"></select><button id="inspect">Atualizar canal</button><button id="open">Mostrar Studio</button></div><p id="channel" class="muted">A página e o canal são reconhecidos automaticamente.</p></section>
+<section><div class="row"><h2>Fila local</h2><b id="count" class="pill">0</b><button id="refresh">Atualizar</button></div><div id="jobs"></div></section>
+<section id="history-section"><div class="row"><h2>Histórico de envios</h2><b id="history-count" class="pill">0</b></div>
+<p id="history-summary" class="muted">Tudo o que esta extensão enviou fica aqui, mesmo depois de a app esquecer o lote.</p>
+<div class="row"><input id="history-search" type="search" placeholder="Verificar ficheiro, título ou ID do vídeo…" aria-label="Pesquisar histórico"></div>
+<div class="row"><button id="history-export-legacy">Exportar para a app antiga</button><button id="history-export-full">Exportar tudo (JSON)</button><label class="button">Importar histórico…<input id="history-import" type="file" accept=".json,application/json" hidden></label></div>
+<table id="history"><thead><tr><th>Ficheiro</th><th>Tamanho</th><th>Estado</th><th>Atualizado</th><th>Vídeo</th></tr></thead><tbody></tbody></table></section>
+<section id="merges-section"><div class="row"><h2>Merges</h2><b id="merges-count" class="pill">0</b></div>
+<p id="merges-summary" class="muted">Cada merge feito por qualquer versão da app: clips usados (por ordem), se ficou completo e o vídeo gerado no YouTube.</p>
+<div id="merges"></div></section>
+<section><h2>Erros e avisos</h2><p class="muted">Também aparecem na página «Erros» da app quando a ponte os aceita.</p><ol id="ext-errors"></ol></section><section><h2>Rasto local</h2><ol id="events"></ol></section></main>
+<footer>Relatórios guardados neste computador. Percentagem e título isolados não provam entrega. Nunca são guardados cookies, passwords ou tokens da conta.</footer><script type="module" src="panel.js"></script></body></html>

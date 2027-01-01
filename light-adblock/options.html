@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="pt-PT">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Light Adblock · Definições</title><link rel="stylesheet" href="options.css"></head>
+<body><main class="app">
+<header class="header"><div class="brand"><span class="mark" aria-hidden="true">L</span><span>Light Adblock</span><span class="tag">1.1.1</span></div><h1>Menos distrações.<br>Mais espaço para navegar.</h1><p>Controla a proteção, ajusta as exceções e escolhe o que queres ocultar.</p></header>
+<form id="settings"><section class="panel"><div class="section-heading"><h2>A tua proteção</h2><span class="tag">Manifest V3</span></div>
+<label class="setting"><span><strong>Bloquear anúncios e rastreadores</strong><small>Ativa as regras de rede e a proteção visual escolhida abaixo.</small></span><input id="enabled" type="checkbox" role="switch"></label>
+<label class="setting"><span><strong>Limpeza visual</strong><small>Oculta espaços de publicidade conhecidos nas páginas.</small></span><input id="cosmeticFiltering" type="checkbox" role="switch"></label>
+<label class="setting"><span><strong>Anúncios no YouTube</strong><small>Oculta anúncios no feed e tenta saltar anúncios no leitor.</small></span><input id="youtubeBlocking" type="checkbox" role="switch"></label>
+<label class="setting"><span><strong>Paperblock · Leitura sem sobreposições</strong><small>Limpa sobreposições e revela texto completo quando já foi enviado nos dados da página. Não recupera texto ausente do servidor.</small></span><input id="paywallBypass" type="checkbox" role="switch"></label>
+<label class="setting"><span><strong>Ocultar avisos anti-adblock</strong><small>Oculta avisos conhecidos. Não garante que o bloqueador fique indetetável.</small></span><input id="stealthMode" type="checkbox" role="switch"></label>
+</section><div class="columns"><section class="panel"><h2>Domínios bloqueados</h2><p class="hint">Bloqueia pedidos para estes domínios e os seus subdomínios.</p><label class="sr-only" for="blocklist">Um domínio bloqueado por linha</label><textarea id="blocklist" spellcheck="false" placeholder="ads.exemplo.pt" aria-describedby="list-help"></textarea></section>
+<section class="panel"><h2>Sites permitidos</h2><p class="hint">Desativa a proteção nestes sites e nos seus subdomínios.</p><label class="sr-only" for="allowlist">Um site permitido por linha</label><textarea id="allowlist" spellcheck="false" placeholder="jornal.exemplo.pt" aria-describedby="list-help"></textarea></section></div>
+<p id="list-help" class="hint">Um domínio por linha. Podes colar endereços completos; os duplicados são removidos. As exceções têm prioridade.</p>
+<div class="actions"><button id="save" type="submit">Guardar alterações</button><button id="reset" type="button" class="secondary">Repor predefinições</button></div><p id="status" role="status" aria-live="polite"></p></form>
+<footer>Leve por natureza. Sem serviços externos nem telemetria da extensão.</footer></main><script src="shared.js"></script><script src="options.js"></script></body></html>
+

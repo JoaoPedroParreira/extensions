@@ -1,0 +1,6 @@
+data/
+installation/
+__pycache__/
+tests/__pycache__/
+tests/.browser-profile*/
+tests/artifacts/

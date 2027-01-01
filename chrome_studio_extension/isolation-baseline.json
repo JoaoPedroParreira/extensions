@@ -1,0 +1,22 @@
+{
+  "TUTORIAL.md": "bf01881d527298d0a95827a8d258d904966429cbf256a0414412bcd94205b71f",
+  "abrir.bat": "3e1570a7c0127b9e80a984c868fa34c6d56483647c4383191f1b2780c9c5e963",
+  "app.py": "9e084c602ba99a411f447ed2f3f8dd40ca3fd433ce6ae3420ed98f4e76a31ecc",
+  "requirements.txt": "ffcda4ff82da01e64a893ff475bb73805625c8701f8935efa31957dd04c9c9ca",
+  "studio_automation.py": "09b614313594d0178f0bad383f78edc89d9d1b483aaa92d7359eb3838989f359",
+  "studio_confirmations.py": "876c850779182366935301378d2917a3a476706eccf7871c4f1603838aaba2b9",
+  "studio_features.py": "34f5effa2157a90fb0c93089f1f7fcf9604bc221066c848c2810eede126b3eb3",
+  "studio_ui.py": "d33c81275408fa0fba8e6bc18537b5fdcedb21c4f781f534af0a9f09d2e4c8b7",
+  "studio_uploads.py": "7035293a3e33c9764fc657913fd9775f5b9431bbcb9f311ef24d090822bf28a6",
+  "studio_youtube.py": "f07c5738e3a1b963b60a63a9c59ba5c51b08bea6595f5311a9358f5508009c93",
+  "test_app.py": "c5fbcf7305a13c88d7407f87e4ed80c6f9c58aeab982ee0f2e6722f383905bee",
+  "test_google_connection.py": "366ed99ab6505d13801b14e7e46c7f16ed606c3a28826cbec79af42a5a23218e",
+  "test_merge_delivery.py": "1ced45fd3c7292d667fe4dd641ceaac8609eaac8caec778e57dad7c0e61382e0",
+  "test_studio_automation.py": "d9e04aa160b642bc2a6edfba6552e8e3070295365886aeb52b0c2c0078865e1e",
+  "test_studio_features.py": "6a5340292e1e76fa66293c06b68605e89d513e71103a584badc6a6f8bbaab082",
+  "test_studio_storage.py": "88955400adc81307f89d561a41cd21e9a7b8544b97858069da3b5c93920ba9de",
+  "test_studio_timing.py": "89b1b226dd2b1cdd3a34393d7c770847b9e26530a44aeedff255f6d2679bab3d",
+  "test_upload_pipeline.py": "fa4ed51ae930027b5f52335eab9034a02efa81a2a166c7effad3decfd434e24d",
+  "test_upload_recovery.py": "44bfc46ae150d34f660ba2fe1cf7ecbaa7a824f4f23257931c8babba273fc52e",
+  "test_youtube_confirmation.py": "a00bfa4b73bf6e9cba7f0c5330d38c3e2840503aa65c53c3ea3b104fa51b1b9a"
+}

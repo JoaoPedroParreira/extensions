@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Configurar downloads do YouTube</title><link rel="stylesheet" href="youtube-setup.css"></head>
+<body><main>
+<span class="label">MEDIA DOWNLOADER · YOUTUBE</span>
+<h1>O vídeo completo, com áudio.</h1>
+<p>O YouTube usa players internos e pode transmitir áudio e vídeo separados. O auxiliar local usa yt-dlp e FFmpeg para descarregar e combinar os ficheiros no teu computador.</p>
+<ol>
+<li><h2>Instala as ferramentas</h2><p>Abre o PowerShell e executa os comandos abaixo. Se já tens alguma ferramenta, podes ignorar o respetivo comando.</p>
+<pre>winget install --exact --id OpenJS.NodeJS.LTS
+winget install --exact --id yt-dlp.yt-dlp
+winget install --exact --id Gyan.FFmpeg</pre>
+<p>Fecha e reabre o PowerShell depois de instalar.</p></li>
+<li><h2>Liga o auxiliar à extensão</h2><p>No PowerShell, entra na pasta onde guardaste esta extensão. Executa:</p><pre id="setupCommand"></pre><button id="copyCommand">Copiar comando</button><p>A configuração é feita uma vez, para o ID desta extensão. Não exige abrir o PowerShell como administrador.</p></li>
+<li><h2>Verifica e descarrega</h2><button id="checkHelper">Verificar auxiliar</button><p id="helperStatus" role="status" aria-live="polite">Ainda não verificado.</p><p>Volta ao vídeo, abre a extensão e clica em <strong>Descarregar</strong>. O download continua se fechares o painel. Os ficheiros ficam em <strong>Downloads\MediaDownloader</strong>.</p></li>
+</ol>
+<p>O auxiliar não lê cookies do navegador. Vídeos que exigem autenticação, restrições ou proteção podem falhar. Se o YouTube mudar, atualiza yt-dlp com <code>winget upgrade --exact --id yt-dlp.yt-dlp</code>.</p>
+<p>Para desligar o auxiliar, executa <code>.\native\uninstall.ps1</code>. Se mudares a pasta da extensão ou o seu ID, volta a executar a configuração.</p>
+<p class="sources"><a href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noreferrer">yt-dlp</a> · <a href="https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging" target="_blank" rel="noreferrer">Ligação local do Chrome</a></p>
+</main><script src="youtube-setup.js"></script></body></html>

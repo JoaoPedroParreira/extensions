@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Video Studio · Chrome</title><link rel="stylesheet" href="panel.css"></head>
+<body><header><img src="icons/48.png" width="36" height="36" alt=""><div><h1>Video Studio</h1><p>Chrome Companion <span>experimental</span></p></div><button id="dashboard">Abrir painel</button></header>
+<main><section><div class="row"><h2>Ligação local</h2><b id="connection" class="pill">A ligar…</b><button id="connect">Ligar</button></div><p id="folder" class="muted"></p><p id="notice" role="status"></p><p id="error" role="alert"></p></section>
+<section><h2>YouTube Studio automático</h2><div class="row"><select id="tabs" aria-label="Separador Studio"></select><button id="inspect">Atualizar canal</button><button id="open">Mostrar Studio</button></div><p id="channel" class="muted">A página e o canal são reconhecidos automaticamente.</p></section>
+<section><div class="row"><h2>Fila local</h2><b id="count" class="pill">0</b><button id="refresh">Atualizar</button></div><div id="jobs"></div></section>
+<section><h2>Erros e avisos</h2><p class="muted">Também aparecem na página «Erros» da app quando a ponte os aceita.</p><ol id="ext-errors"></ol></section><section><h2>Rasto local</h2><ol id="events"></ol></section></main>
+<footer>O Chrome lê o vídeo diretamente do disco. A extensão nunca apaga vídeos. Conta, opções e carregamento ficam visíveis no Studio.</footer><script type="module" src="panel.js"></script></body></html>

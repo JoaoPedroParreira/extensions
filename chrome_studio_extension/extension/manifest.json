@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "Video Studio · Chrome Companion (isolado)",
+  "version": "0.11.34",
+  "description": "Fila e relatórios locais para acompanhar envios no YouTube Studio. Protótipo separado da app principal.",
+  "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzGmXQpPPb7oZyU0n3OBdOAL80yVqLqSnX5BH9/pIGn6fvD943bfkiZisfu/ASwI0hzDK8Cs47LqCsHFinYM3eKwSax1pY3IhXVwc6xwfwYp8smnvCzPKOeLVRsYDwMs0ivrhGeE4tYTGdyuEKonHM0OSsiHVFrb6LYISRNpSxFZNlIWl8JHZ9P4RK13RBXb/QHOix2pwU8YvN33jdyu6/kkYei5HDeVs1GUPny/Kn1uODnHF28be6/n9L7k1GkR4Sbq9J/XVfd6I9/KoP1FG8IXMstUTvTGtMG+I22Tb7Xerls/UG6vilepgpaXF+fx9ip7lteEZ4lFAjHvRjbEbawIDAQAB",
+  "permissions": [
+    "nativeMessaging",
+    "storage",
+    "alarms",
+    "debugger",
+    "tabGroups",
+    "unlimitedStorage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://studio.youtube.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Video Studio · ligação local"
+  },
+  "options_page": "dashboard.html",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://studio.youtube.com/*"
+      ],
+      "js": [
+        "studio-progress.js",
+        "studio-content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
+}

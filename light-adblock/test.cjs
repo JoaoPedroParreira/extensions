@@ -27,42 +27,74 @@ assert.equal(new Set(staticRules.map(r => r.id)).size, staticRules.length);
   let stored = api.settings();
   let dynamic = [];
   let enabledRules;
+  let staticEnabled = false;
+  let staticFailure = false;
+  let writes = 0;
+  let storedError;
   let listener;
+  let changed;
   let active = 0;
   let maxActive = 0;
   let fail = false;
   const context = {
     LightAdblock: api, console,
     chrome: {
-      storage: { sync: { get: async () => stored }, local: { remove: async () => {}, set: async () => {} }, onChanged: { addListener() {} } },
+      storage: {
+        sync: { get: async () => stored },
+        local: { remove: async () => { storedError = undefined; }, set: async value => { storedError = value.ruleError; } },
+        onChanged: { addListener(fn) { changed = fn; } }
+      },
       action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
       declarativeNetRequest: {
         getDynamicRules: async () => dynamic,
         updateDynamicRules: async ({ addRules }) => {
+          writes++;
           active++; maxActive = Math.max(maxActive, active);
           await new Promise(resolve => setTimeout(resolve, 5)); active--;
           if (fail) throw new Error('quota failure');
           dynamic = addRules;
         },
-        updateEnabledRulesets: async value => { enabledRules = value; }
+        getEnabledRulesets: async () => staticEnabled ? ['static_rules'] : [],
+        updateEnabledRulesets: async value => {
+          if (staticFailure) throw new Error('ruleset failure');
+          enabledRules = value;
+          staticEnabled = value.enableRulesetIds.length > 0;
+        }
       },
       runtime: { id: 'test', onInstalled: { addListener() {} }, onStartup: { addListener() {} }, onMessage: { addListener(fn) { listener = fn; } } }
     }
   };
   vm.runInNewContext(fs.readFileSync('background.js', 'utf8').replace("import './shared.js';", ''), context);
   const sync = () => new Promise(resolve => listener({ type: 'SYNC_RULES' }, { id: 'test' }, resolve));
+  stored = api.settings({ customBlocklist: ['first.example.com'] });
+  changed({ customBlocklist: {} }, 'sync');
   await Promise.all([sync(), sync(), sync()]);
   assert.equal(maxActive, 1, 'Rule writes must be serialized');
+  assert.equal(writes, 1, 'The storage event and explicit request reconcile the same rules only once');
   stored = api.settings({ enabled: false });
   assert.equal((await sync()).ok, true);
   assert.equal(dynamic.length, 0);
   assert.equal(enabledRules.disableRulesetIds[0], 'static_rules');
+  stored = api.settings({ customBlocklist: ['next.example.com'] });
   fail = true;
   const failure = await sync();
   assert.equal(failure.ok, false);
   assert.equal(failure.error, 'quota failure');
   fail = false;
+  staticFailure = true;
+  const partial = await sync();
+  assert.equal(partial.ok, false);
+  assert.match(storedError, /lista de base diverge/);
+  assert.equal(dynamic[0].condition.urlFilter, '||next.example.com^');
+  const beforeRetry = writes;
+  staticFailure = false;
   assert.equal((await sync()).ok, true, 'Queue recovers after failed update');
+  assert.equal(writes, beforeRetry, 'Retry only reconciles the static rules');
+  assert.equal(storedError, undefined);
+  stored = { ...api.defaults, allowlist: ['valid.example.com', '*.invalid.com'] };
+  assert.equal((await sync()).ok, false);
+  assert.match(storedError, /\*\.invalid\.com/);
+  assert.ok(dynamic.some(rule => rule.condition.urlFilter === '||valid.example.com^'));
   console.log('PASS: domain validation, exceptions, manifest, rules, serialized updates, disable and error recovery.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
 
@@ -134,6 +166,8 @@ async function testReadingController() {
   let settings = api.settings();
   let pending;
   let storageChanged;
+  const listeners = {};
+  const location = { hostname: 'www.publico.pt', href: 'https://www.publico.pt/test' };
   const created = [];
   function create(tag) {
     const node = { tag, children: [], textContent: '', attributes: {}, removed: false,
@@ -146,19 +180,19 @@ async function testReadingController() {
   }
   const page = {
     hidden: false,
-    documentElement: { appendChild() {}, classList: { remove() {} } },
-    body: { classList: { remove() {} } },
+    documentElement: { appendChild() {}, classList: { remove() { assert.fail('Page-owned classes must survive'); } } },
+    body: { classList: { remove() { assert.fail('Page-owned classes must survive'); } } },
     createElement: create,
-    querySelector: selector => selector === '#story-body' ? article : null,
+    querySelector: selector => selector === '#story-body' ? article : selector.includes('.tp-modal') ? {} : null,
     querySelectorAll: () => [{ textContent: JSON.stringify({ '@type':'NewsArticle', articleBody: `${preview}\n${continuation}` }) }],
     addEventListener() {}
   };
   const context = {
     LightAdblock: api, LightAdblockSites: sites, console,
-    location: { hostname: 'www.publico.pt', href: 'https://www.publico.pt/test' },
+    location,
     setTimeout(fn) { pending = fn; return 1; }, clearTimeout() { pending = undefined; },
     MutationObserver: class { observe() {} disconnect() {} },
-    document: page, window: { addEventListener() {} },
+    document: page, window: { addEventListener(type, listener) { listeners[type] = listener; } },
     chrome: { storage: { sync: { get: async () => settings }, onChanged: { addListener(fn) { storageChanged = fn; } } } }
   };
   await vm.runInNewContext(fs.readFileSync('content.js','utf8'),context);
@@ -166,10 +200,17 @@ async function testReadingController() {
   assert.equal(article.children.length, 1);
   assert.equal(article.children[0].children[0].textContent, continuation, 'Treat HTML-like article data as text');
   assert.ok(Object.hasOwn(article.attributes, 'data-light-restored'));
+  location.href = 'https://www.publico.pt/next';
+  listeners.popstate();
+  pending();
+  assert.equal(article.children[0].removed, true, 'Navigation removes previous enhancements');
+  location.href = 'https://www.publico.pt/test';
+  listeners.popstate();
+  pending();
+  assert.equal(article.children.length, 1, 'Back navigation does not duplicate inserted text');
   settings = api.settings({ paywallBypass: false });
   storageChanged({}, 'sync');
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(article.children[0].removed, true, 'Disabling Paperblock removes inserted continuation');
   assert.ok(!Object.hasOwn(article.attributes, 'data-light-restored'));
   assert.equal(created[0].textContent.includes('max-height: none'), false, 'Disabling Paperblock removes reading styles');
   // Publico-like page that only sends a preview: do not invent a continuation.

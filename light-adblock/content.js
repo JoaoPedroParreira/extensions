@@ -4,6 +4,8 @@
   const site = sites.profile(location.hostname);
   let restored;
   let restoredArticle;
+  let restoredUrl;
+  let restoredInDocument = false;
   let value;
   let observer;
   let timer;
@@ -14,8 +16,13 @@
   const detection = '.adblock-modal, .adblock-overlay';
   const isYoutube = location.hostname === 'youtube.com' || location.hostname.endsWith('.youtube.com');
   function protectedPage() { return value.enabled && !api.allowed(location.hostname, value.allowlist); }
+  function clearRestoredArticle() {
+    restored?.remove();
+    restoredArticle?.removeAttribute('data-light-restored');
+    restored = restoredArticle = restoredUrl = undefined;
+  }
   function restoreEmbeddedArticle() {
-    if (!site.article || restored || !value.paywallBypass) return;
+    if (!site.article || restoredInDocument || !value.paywallBypass) return;
     const article = document.querySelector(site.article);
     if (!article) return;
     const preview = [...article.querySelectorAll('p')].map(p => p.textContent).join(' ');
@@ -31,8 +38,10 @@
         const disclaimer = article.querySelector('#paywall-disclaimer');
         article.insertBefore(extra, disclaimer?.parentNode === article ? disclaimer : null);
         restored = extra;
+        restoredInDocument = true;
         article.setAttribute('data-light-restored', '');
         restoredArticle = article;
+        restoredUrl = location.href;
         break;
       } catch { /* Malformed site JSON must not break the page. */ }
     }
@@ -40,10 +49,8 @@
   function clean() {
     timer = undefined;
     if (!protectedPage() || document.hidden) return;
+    if (restoredArticle && (restoredArticle.isConnected === false || restoredUrl !== location.href)) clearRestoredArticle();
     restoreEmbeddedArticle();
-    if (value.paywallBypass && document.querySelector([overlays, site.overlays].filter(Boolean).join(', '))) {
-      for (const element of [document.documentElement, document.body]) element?.classList.remove('tp-modal-open');
-    }
     if (isYoutube && value.youtubeBlocking) {
       const player = document.querySelector('.html5-video-player.ad-showing');
       if (!player) return;
@@ -63,7 +70,10 @@
     clearTimeout(timer);
     timer = undefined;
     style.textContent = '';
-    if (!protectedPage() || !value.paywallBypass) { restored?.remove(); restoredArticle?.removeAttribute('data-light-restored'); restored = restoredArticle = undefined; }
+    if (!protectedPage() || !value.paywallBypass) {
+      clearRestoredArticle();
+      restoredInDocument = false;
+    }
     if (!protectedPage()) { style.remove(); return; }
     const selectors = [];
     if (value.cosmeticFiltering) selectors.push(isYoutube ? '' : generic, site.ads);
@@ -81,7 +91,7 @@
     }
   }
   async function load() {
-    try { value = api.settings(await chrome.storage.sync.get(api.defaults)); configure(); }
+    try { value = api.settings(await chrome.storage.sync.get(api.defaults), () => {}); configure(); }
     catch (error) { console.warn('[Light Adblock]', error.message); }
   }
   if (!document.documentElement) await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
@@ -89,6 +99,7 @@
   document.addEventListener('visibilitychange', schedule);
   window.addEventListener('yt-navigate-finish', schedule);
   window.addEventListener('pagehide', () => { observer?.disconnect(); clearTimeout(timer); });
+  window.addEventListener('popstate', schedule);
   window.addEventListener('pageshow', event => { if (event.persisted && value) configure(); });
   await load();
 })();

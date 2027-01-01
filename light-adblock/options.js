@@ -36,4 +36,17 @@ document.getElementById('reset').addEventListener('click', () => {
   if (window.confirm('Repor as opções e apagar as listas personalizadas?')) persist(api.settings());
 });
 form.addEventListener('input', () => show('Tens alterações por guardar.'));
-chrome.storage.sync.get(api.defaults).then(value => fill(api.settings(value))).catch(error => show(error.message, true));
+(async () => {
+  const stored = await chrome.storage.sync.get(api.defaults);
+  const errors = [];
+  fill(api.settings(stored, (key, entry) => errors.push(`«${String(entry).slice(0, 100)}»`)));
+  if (errors.length) {
+    for (const [id, key] of [['blocklist', 'customBlocklist'], ['allowlist', 'allowlist']]) {
+      if (Array.isArray(stored[key])) document.getElementById(id).value = stored[key].join('\n');
+    }
+    show(`Corrige estas entradas: ${errors.join(', ')}.`, true);
+    return;
+  }
+  const { ruleError } = await chrome.storage.local.get('ruleError');
+  if (ruleError) show(ruleError, true);
+})().catch(error => show(error.message, true));

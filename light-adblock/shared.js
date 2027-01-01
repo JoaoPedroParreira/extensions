@@ -10,10 +10,21 @@
     return domain;
   }
   function domains(values) { return [...new Set(values.map(normalizeDomain))]; }
-  function settings(value = {}) {
+  function settings(value = {}, reportInvalid) {
     const result = { ...defaults };
     for (const key of Object.keys(defaults)) {
-      if (Array.isArray(defaults[key])) result[key] = domains(Array.isArray(value[key]) ? value[key] : []);
+      if (Array.isArray(defaults[key])) {
+        const entries = Array.isArray(value[key]) ? value[key] : [];
+        if (!reportInvalid) result[key] = domains(entries);
+        else {
+          const valid = new Set();
+          for (const entry of entries) {
+            try { valid.add(normalizeDomain(entry)); }
+            catch { reportInvalid(key, entry); }
+          }
+          result[key] = [...valid];
+        }
+      }
       else result[key] = typeof value[key] === 'boolean' ? value[key] : defaults[key];
     }
     return result;

@@ -24,3 +24,31 @@ test('Content script exporta a conversa real e exclui os títulos laterais',asyn
  const result=await p.evaluate(()=>new Promise(resolve=>window.exportListener({action:'copy'},{},resolve)));
  assert.match(result.data,/Pergunta real/);assert.match(result.data,/Resposta real/);assert.doesNotMatch(result.data,/Sem projetos|Política Geral/);await p.close();
 });
+
+test('Exportação PDF contabiliza imagens válidas, indisponíveis e grandes sem repetir mensagens',async()=>{
+ const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+oP2cAAAAASUVORK5CYII=';
+ const p = await fixture(`<main><div data-message-author-role="user"><p>Pergunta única</p><img src="${png}" alt="Válida"><img src="/expired.jpg" alt="Expirada"><img src="/big.jpg" alt="Grande"></div></main>`);
+ try {
+  await p.evaluate(() => {
+   window.chrome = {
+    runtime: {
+     onMessage: {addListener: fn => window.exportListener=fn},
+     async sendMessage(request) {
+      if (request.action === 'export_result') window.exported=request;
+      if (request.action === 'fetch_image') return request.url.endsWith('/big.jpg') ? {tooLarge:true} : {error:'HTTP 404'};
+     }
+    },
+    storage:{local:{set:async()=>{}}}
+   };
+  });
+  await p.addScriptTag({path:path.resolve('content.js')});
+  await p.evaluate(() => window.exportListener({action:'export_to_storage',jobId:'test',format:'pdf'}, {}, () => {}));
+  await p.waitForFunction(() => window.exported);
+  const {record} = await p.evaluate(() => window.exported);
+  assert.deepEqual(record.imageCounts,{captured:1,unavailable:1,oversized:1});
+  assert.equal(record.messages.length,1);
+  assert.match(record.messages[0].html,/data:image\/png/);
+  assert.match(record.messages[0].html,/Imagem indisponível: Expirada/);
+  assert.match(record.messages[0].html,/Imagem omitida pelo tamanho: Grande/);
+ } finally { await p.close(); }
+});

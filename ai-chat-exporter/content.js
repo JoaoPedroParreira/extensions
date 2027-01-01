@@ -95,16 +95,20 @@ if (!window.AIExporterAction) {
     }
 
 
-    async function cleanMessage(source, includeImages) {
+    async function cleanMessage(source, includeImages, imageCounts) {
         const clone=source.cloneNode(true);
+        const sourceImages = source.querySelectorAll('img');
+        const originals = new Map([...clone.querySelectorAll('img')].map((image, index) => [image, sourceImages[index]]));
         clone.querySelectorAll('script,style,button,iframe,object,embed,svg,input,textarea,select,.sr-only,[aria-hidden="true"]').forEach(el=>el.remove());
-        const originals=[...source.querySelectorAll('img')];
+        const imageUrls = new Map();
+        const maxImageBytes = 15 * 1024 * 1024;
         for(const image of clone.querySelectorAll('img')) {
-            const original=originals.shift();
+            const original=originals.get(image);
             const url=original?.currentSrc || original?.src || image.src;
             image.removeAttribute('srcset'); image.removeAttribute('loading');
             image.src=url;
             if(includeImages) {
+                let tooLarge = false;
                 try {
                     let data;
                     try {
@@ -118,18 +122,36 @@ if (!window.AIExporterAction) {
                     if(!data && url.startsWith('data:image/')) data=url;
                     if(!data && url.startsWith('blob:')) {
                         const blob=await (await fetch(url)).blob();
+                        tooLarge = blob.size > maxImageBytes;
+                        if (tooLarge) throw Error('Imagem demasiado grande.');
                         data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);});
                     }
-                    if(!data) {const response=await chrome.runtime.sendMessage({action:'fetch_image',url});if(response.error)throw Error(response.error);data=response.data;}
+                    if(!data) {
+                        const response=await chrome.runtime.sendMessage({action:'fetch_image',url});
+                        tooLarge = response?.tooLarge;
+                        data = response?.data;
+                        if (!data) throw Error(response?.error || 'Imagem indisponível.');
+                    }
+                    tooLarge = data.length > maxImageBytes * 4 / 3 + 256;
+                    if (tooLarge) throw Error('Imagem demasiado grande.');
                     image.src=data;
-                } catch {const note=document.createElement('p');note.textContent='[Imagem indisponível: '+(image.alt || url)+']'; image.replaceWith(note);}
+                    imageUrls.set(image, url);
+                    imageCounts.captured++;
+                } catch {
+                    imageCounts[tooLarge ? 'oversized' : 'unavailable']++;
+                    const note=document.createElement('p');
+                    note.textContent=(tooLarge ? '[Imagem omitida pelo tamanho: ' : '[Imagem indisponível: ')+(image.alt || 'imagem')+']';
+                    image.replaceWith(note);
+                }
             }
         }
         for(const el of clone.querySelectorAll('*')) {
             for(const attr of [...el.attributes]) if(!['href','src','alt','colspan','rowspan'].includes(attr.name))el.removeAttribute(attr.name);
             if(el.tagName==='A') {try {const url=new URL(el.getAttribute('href'),location.href);if(!['https:','http:'].includes(url.protocol))el.removeAttribute('href');else el.href=url.href;}catch{el.removeAttribute('href');}}
         }
-        return clone;
+        const html = includeImages ? clone.innerHTML : undefined;
+        for (const [image, url] of imageUrls) image.src = url;
+        return {clone, html};
     }
 
     async function autoScroll() {
@@ -210,12 +232,11 @@ if (!window.AIExporterAction) {
 
     async function extractChat(includeImages = false) {
         const messages = [];
+        const imageCounts = {captured: 0, unavailable: 0, oversized: 0};
         const title = document.title || 'Conversa';
         const unique = AIExporterDOM.messageCandidates(document,location.hostname);
         for (const u of unique) {
-            const clone = await cleanMessage(u.el, includeImages);
-            const html = includeImages ? clone.innerHTML : undefined;
-            if(includeImages) clone.querySelectorAll('img').forEach((img,index)=>{const source=u.el.querySelectorAll('img')[index];if(source)img.src=source.currentSrc||source.src;});
+            const {clone, html} = await cleanMessage(u.el, includeImages, imageCounts);
             let md = convertToMarkdown(clone).trim();
             md = md.replace(/\n\s*\n/g, '\n\n');
             if (md || clone.querySelector('img')) messages.push({ role: u.role, content: md, text: clone.textContent.trim(), html });
@@ -225,7 +246,7 @@ if (!window.AIExporterAction) {
             throw new Error('Não foram encontradas mensagens. Abre uma conversa e espera que carregue.');
         }
 
-        return { title, messages };
+        return { title, messages, ...(includeImages ? { imageCounts } : {}) };
     }
 
     function formatMarkdown(title, msgs) {

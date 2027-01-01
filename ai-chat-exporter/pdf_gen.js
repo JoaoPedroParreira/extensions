@@ -3,11 +3,24 @@ const content=document.getElementById('content');
 const retry=document.getElementById('retry');
 let rendering=false;
 function text(tag,value,parent=content){const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;}
-async function waitImages(root){await Promise.all([...root.querySelectorAll('img')].map(async image=>{try{await Promise.race([image.decode(),new Promise((_,reject)=>setTimeout(()=>reject(Error('Timeout')),20000))]);}catch{const note=document.createElement('p');note.textContent='[Não foi possível renderizar esta imagem: '+(image.alt||'imagem')+']';image.replaceWith(note);}}));}
+async function waitImages(root){
+ const images = await Promise.all([...root.querySelectorAll('img')].map(async image => {
+  let timeout;
+  try {
+   await Promise.race([image.decode(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Timeout')),20000);})]);
+   return true;
+  } catch {
+   const note=document.createElement('p');note.textContent='[Não foi possível renderizar esta imagem: '+(image.alt||'imagem')+']';image.replaceWith(note);
+   return false;
+  } finally { clearTimeout(timeout); }
+ }));
+ return { captured: images.filter(Boolean).length, unavailable: images.filter(value => !value).length };
+}
 async function generate(){
  if(rendering)return;rendering=true;retry.hidden=true;
- const pending=(await chrome.storage.local.get('pendingPdf')).pendingPdf;
+ let pending, summary = '';
  try{
+  pending=(await chrome.storage.local.get('pendingPdf')).pendingPdf;
   if(!pending)throw Error('Não existe uma exportação PDF pendente. Volta à extensão para iniciar uma.');
   content.replaceChildren();
   text('h1','Conversas exportadas');text('p',new Date().toLocaleString('pt-PT')).className='meta';
@@ -24,7 +37,13 @@ async function generate(){
    }
   }
   statusEl.textContent='A carregar imagens e tipos de letra…';
-  await document.fonts.ready;await waitImages(content);
+  await document.fonts.ready;
+  const images = await waitImages(content);
+  for (const record of pending.records) images.unavailable += record.imageCounts?.unavailable || 0;
+  const oversized = pending.records.reduce((count, record) => count + (record.imageCounts?.oversized || 0), 0);
+  summary = `Imagens: ${images.captured} incluídas, ${images.unavailable} indisponíveis e ${oversized} omitidas por tamanho.`;
+  const report = text('p', summary);
+  content.insertBefore(report, content.querySelector('.chat-container'));
   const options={margin:10,html2canvas:{scale:1.5,useCORS:false,backgroundColor:'#ffffff',logging:false},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}};
   // Render one message at a time to avoid the browser's full-document canvas limit.
   const seed=document.createElement('div');seed.textContent=' ';content.append(seed);
@@ -52,7 +71,7 @@ async function generate(){
   const blobUrl=URL.createObjectURL(pdf.output('blob'));
   try {
    const downloadId=await chrome.downloads.download({url:blobUrl,filename:pending.filename,saveAs:true});
-   statusEl.textContent='A aguardar que o navegador guarde o PDF…';
+   statusEl.textContent='A aguardar que o navegador guarde o PDF… ' + summary;
    for(;;){
     const [download]=await chrome.downloads.search({id:downloadId});
     if(!download)throw Error('O download não foi encontrado.');
@@ -62,12 +81,13 @@ async function generate(){
    }
   }finally{URL.revokeObjectURL(blobUrl);}
   const job=(await chrome.storage.local.get('exportJob')).exportJob;
-  if(job?.id===pending.jobId){job.status='done';await chrome.storage.local.set({exportJob:job});}
-  await chrome.storage.local.remove('pendingPdf');
-  statusEl.textContent='PDF guardado. Podes fechar este separador.';
- }catch(error){statusEl.textContent='Erro: '+error.message;retry.hidden=false;
+  if(job?.id===pending.jobId&&job.status!=='cancelled'){job.status='done';job.imageSummary=summary;await chrome.storage.local.set({exportJob:job});}
+  const current=(await chrome.storage.local.get('pendingPdf')).pendingPdf;
+  if(current?.jobId===pending.jobId)await chrome.storage.local.remove('pendingPdf');
+  statusEl.textContent='PDF guardado. ' + summary;
+ }catch(error){statusEl.textContent='Erro: '+error.message+(summary?' '+summary:'');retry.hidden=false;
   const job=(await chrome.storage.local.get('exportJob')).exportJob;
-  if(job&&(!pending||job.id===pending.jobId)){job.status='error';job.error=error.message;await chrome.storage.local.set({exportJob:job});}
+  if(job&&pending&&job.id===pending.jobId&&job.status!=='cancelled'){job.status='error';job.error=error.message;job.imageSummary=summary;await chrome.storage.local.set({exportJob:job});}
  }finally{rendering=false;}
 }
 retry.addEventListener('click',generate);generate();

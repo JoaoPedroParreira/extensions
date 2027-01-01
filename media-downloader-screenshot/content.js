@@ -2,6 +2,17 @@
   if (globalThis.__mediaDownloaderContent) return;
   globalThis.__mediaDownloaderContent = true;
   const detected = new Map();
+  let pageUrl = globalThis.location?.href || document.baseURI;
+  function currentPage() {
+    const url = globalThis.location?.href || document.baseURI;
+    if (url !== pageUrl) {
+      detected.clear();
+      pageUrl = url;
+    }
+    return pageUrl;
+  }
+  window.navigation?.addEventListener('currententrychange', currentPage);
+  window.addEventListener('popstate', currentPage);
   function normalize(value) {
     if (!value || typeof value !== 'string') return null;
     try {
@@ -10,16 +21,22 @@
     } catch (_) { return null; }
   }
   window.addEventListener('message', event => {
-    if (event.source !== window || event.data?.type !== 'MEDIA_DOWNLOADER_FOUND' || detected.size >= 400) return;
+    if (event.source !== window || event.data?.type !== 'MEDIA_DOWNLOADER_FOUND') return;
+    if (event.data.documentUrl && event.data.documentUrl !== currentPage()) return;
     const src = normalize(event.data.url);
-    if (src && /^https?:/.test(src)) detected.set(src, { type: 'video', src,
+    if (src && /^https?:/.test(src)) {
+      detected.delete(src);
+      detected.set(src, { type: 'video', src,
       poster: normalize(event.data.poster), bitrate: Number(event.data.bitrate) || 0,
       title: typeof event.data.title === 'string' ? event.data.title.slice(0, 300) : '',
       pageUrl: normalize(event.data.pageUrl),
-      mediaType: ['hls', 'dash'].includes(event.data.mediaType) ? event.data.mediaType : 'video', origin: 'API' });
+        mediaType: ['hls', 'dash'].includes(event.data.mediaType) ? event.data.mediaType : 'video', origin: 'API' });
+      if (detected.size > 400) detected.delete(detected.keys().next().value);
+    }
   });
   window.postMessage({ type: 'MEDIA_DOWNLOADER_REPLAY' }, '*');
   function scanMedia() {
+    currentPage();
     const images = new Map(), videos = new Map(detected);
     const poster = normalize(document.querySelector('meta[property="og:image"], meta[name="twitter:image"]')?.content);
     document.querySelectorAll('img').forEach(img => {
@@ -62,7 +79,7 @@
       if (!src || videos.has(src) || !/\.(mp4|webm|mov|m4v|m3u8|mpd)(?:\?|$)/i.test(src)) return;
       videos.set(src, { type: 'video', src, poster, origin: 'META', mediaType: /\.m3u8(?:\?|$)/i.test(src) ? 'hls' : /\.mpd(?:\?|$)/i.test(src) ? 'dash' : 'video' });
     });
-    return { images: [...images.values()], videos: MediaUtils.merge([...videos.values()]), pageBestImage: poster };
+    return { images: [...images.values()], videos: MediaUtils.merge([...videos.values()]), pageBestImage: poster, pageUrl };
   }
   // No continuous whole-page scans: the popup requests fresh data while open.
   chrome.runtime.onMessage.addListener((request, sender, respond) => {

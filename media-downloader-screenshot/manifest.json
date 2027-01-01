@@ -8,6 +8,7 @@
     "scripting",
     "downloads",
     "webRequest",
+    "webNavigation",
     "storage",
     "nativeMessaging"
   ],

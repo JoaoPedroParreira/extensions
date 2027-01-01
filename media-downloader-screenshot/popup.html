@@ -7,7 +7,10 @@
 <nav class="tabs" aria-label="Tipo de conteúdo"><button class="tab active" data-tab="images" aria-pressed="true">Imagens <span id="imgCount">0</span></button><button class="tab" data-tab="videos" aria-pressed="false">Vídeos <span id="vidCount">0</span></button></nav>
 <section class="filters"><input id="search" type="search" placeholder="Pesquisar nome ou endereço…" aria-label="Pesquisar conteúdo"><div class="filter-row"><label>Tamanho <select id="minSize"><option value="0">Todos</option><option value="200" selected>200 px +</option><option value="500">500 px +</option><option value="1000">1000 px +</option></select></label><label>Ordenar <select id="sort"><option value="discovery">Deteção</option><option value="size">Maior primeiro</option><option value="name">Nome</option></select></label></div></section>
 <main><div id="mediaList" class="media-list" aria-busy="true"><p class="empty">A procurar conteúdo na página…</p></div><button id="moreBtn" class="hidden">Mostrar mais</button></main>
-<footer><label class="select-all"><input id="selectAll" type="checkbox"> Selecionar visíveis</label><button id="downloadSelected" class="primary" disabled>Descarregar (0)</button></footer>
+<footer><label class="select-all"><input id="selectAll" type="checkbox"> Selecionar cartões visíveis</label><button id="clearSelection" disabled>Limpar seleção</button><button id="downloadSelected" class="primary" disabled>Descarregar (0)</button></footer>
+<p id="selectionDetails" role="status" hidden></p>
+<p id="batchProgress" role="status" hidden></p>
+<button id="retryBatch" hidden>Tentar novamente os downloads falhados</button>
 <div id="status" role="status" aria-live="polite" class="hidden"></div>
 <script src="media-utils.js"></script><script src="popup.js"></script>
 </body></html>

@@ -2,16 +2,30 @@
   if (window.__mediaDownloaderInterceptor) return;
   window.__mediaDownloaderInterceptor = true;
   const seen = new Map(), LIMIT = 2 * 1024 * 1024;
+  let pageUrl = location.href, generation = 0;
+  function currentGeneration() {
+    if (location.href !== pageUrl) {
+      pageUrl = location.href;
+      generation++;
+      seen.clear();
+    }
+    return generation;
+  }
+  window.navigation?.addEventListener('currententrychange', currentGeneration);
+  window.addEventListener('popstate', currentGeneration);
   function publish(value, metadata = {}) {
     if (typeof value !== 'string' || value.length > 8192) return;
     try {
       const url = new URL(value, location.href);
       const ext = url.pathname.match(/\.(mp4|webm|mov|m4v|m3u8|mpd)$/i)?.[1]?.toLowerCase();
-      if (!/^https?:$/.test(url.protocol) || !ext || seen.size >= 400) return;
+      if (!/^https?:$/.test(url.protocol) || !ext) return;
       const previous = seen.get(url.href);
-      const item = { ...previous, type: 'MEDIA_DOWNLOADER_FOUND', url: url.href, mediaType: ext === 'm3u8' ? 'hls' : ext === 'mpd' ? 'dash' : 'video', ...metadata };
+      const item = { ...previous, type: 'MEDIA_DOWNLOADER_FOUND', documentUrl: pageUrl,
+        url: url.href, mediaType: ext === 'm3u8' ? 'hls' : ext === 'mpd' ? 'dash' : 'video', ...metadata };
       if (JSON.stringify(seen.get(url.href)) === JSON.stringify(item)) return;
+      seen.delete(url.href);
       seen.set(url.href, item);
+      if (seen.size > 400) seen.delete(seen.keys().next().value);
       window.postMessage(item, '*');
     } catch (_) {}
   }
@@ -42,6 +56,7 @@
   }
   window.addEventListener('message', event => {
     if (event.source === window && event.data?.type === 'MEDIA_DOWNLOADER_REPLAY') {
+      currentGeneration();
       seen.forEach(item => window.postMessage(item, '*'));
     }
   });
@@ -51,10 +66,11 @@
   }
   const originalFetch = window.fetch;
   window.fetch = function (...args) {
+    const requestGeneration = currentGeneration();
     return originalFetch.apply(this, args).then(response => {
       // Inspection is detached: return the response immediately to the page.
       try {
-        if (/json/i.test(response.headers.get('content-type') || '') && Number(response.headers.get('content-length') || 0) <= LIMIT) {
+        if (requestGeneration === currentGeneration() && /json/i.test(response.headers.get('content-type') || '') && Number(response.headers.get('content-length') || 0) <= LIMIT) {
           const clone = response.clone();
           (async () => {
             const reader = clone.body?.getReader(); if (!reader) return;
@@ -68,7 +84,7 @@
               }
               const data = new Uint8Array(size); let offset = 0;
               chunks.forEach(chunk => { data.set(chunk, offset); offset += chunk.length; });
-              process(new TextDecoder().decode(data));
+              if (requestGeneration === currentGeneration()) process(new TextDecoder().decode(data));
             } finally { reader.releaseLock(); }
           })().catch(() => {});
         }
@@ -76,18 +92,19 @@
       return response;
     });
   };
-  const originalSend = XMLHttpRequest.prototype.send, attached = new WeakSet();
+  const originalSend = XMLHttpRequest.prototype.send, requests = new WeakMap();
   XMLHttpRequest.prototype.send = function (...args) {
-    if (!attached.has(this)) {
-      attached.add(this);
+    if (!requests.has(this)) {
       this.addEventListener('load', () => {
         try {
+          if (requests.get(this) !== currentGeneration()) return;
           if (!/json/i.test(this.getResponseHeader('content-type') || '')) return;
           if (this.responseType === 'json') scan(this.response);
           else if (!this.responseType || this.responseType === 'text') process(this.responseText);
         } catch (_) {}
       });
     }
+    requests.set(this, currentGeneration());
     return originalSend.apply(this, args);
   };
 })();

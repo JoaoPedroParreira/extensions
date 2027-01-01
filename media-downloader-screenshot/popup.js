@@ -1,8 +1,10 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let tab, active = 'images', data = { images: [], videos: [] }, selected = new Set(), limit = 60;
-let busy = false, signature = '', timer, failed = false, downloading = false;
+let busy = false, signature = '', timer, failed = false, submitting = false;
 let youtubeJob = null;
+let batch = null;
+const batchActive = () => !!batch?.items.some(item => ['queued', 'starting', 'in_progress'].includes(item.state));
 function message(text) { $('status').textContent = text; $('status').classList.remove('hidden'); clearTimeout(timer); timer = setTimeout(() => $('status').classList.add('hidden'), 5000); }
 function name(item) {
   try { return item.title || item.alt || decodeURIComponent(new URL(item.src).pathname.split('/').pop()) || 'Sem nome'; } catch (_) { return 'Sem nome'; }
@@ -20,7 +22,38 @@ function updateSelection() {
   $('selectAll').checked = items.length > 0 && items.every(i => selected.has(i.src));
   $('selectAll').indeterminate = items.some(i => selected.has(i.src)) && !$('selectAll').checked;
   $('downloadSelected').textContent = 'Descarregar (' + selected.size + ')';
-  $('downloadSelected').disabled = !selected.size || downloading;
+  $('downloadSelected').disabled = !selected.size || submitting || batchActive();
+  $('clearSelection').disabled = !selected.size || submitting;
+  const represented = new Set(items.map(item => item.src));
+  const hidden = [...selected].filter(url => !represented.has(url)).length;
+  $('selectionDetails').hidden = !hidden;
+  $('selectionDetails').textContent = `${hidden} selecionados fora dos cartões visíveis. O download inclui toda a seleção.`;
+}
+function showBatch(updated) {
+  batch = updated;
+  $('batchProgress').hidden = !batch;
+  if (batch) {
+    const count = state => batch.items.filter(item => item.state === state).length;
+    $('batchProgress').textContent =
+      `Lote: ${batch.items.length} ficheiros, ${count('in_progress')} em curso, ${count('complete')} guardados e ${count('failed')} falhados.` +
+      (count('unknown') ? ` Confirma ${count('unknown')} nos downloads do Chrome.` : '');
+    $('retryBatch').hidden = !!batchActive() || !count('failed');
+  } else $('retryBatch').hidden = true;
+  updateSelection();
+}
+async function submitBatch(action, urls) {
+  if (submitting) return;
+  submitting = true;
+  updateSelection();
+  try {
+    const reply = await chrome.runtime.sendMessage({ action, urls });
+    if (!reply?.ok) throw new Error(reply?.error || 'Não foi possível iniciar o lote.');
+    for (const url of urls || []) selected.delete(url);
+    const stored = await chrome.storage.session.get('media-batch');
+    showBatch(stored['media-batch']);
+    render();
+  } catch (error) { message(error.message); }
+  finally { submitting = false; updateSelection(); }
 }
 function action(text, title, callback) {
   const b = document.createElement('button'); b.textContent = text; b.title = title; b.setAttribute('aria-label', title);
@@ -102,6 +135,8 @@ async function load(force = false) {
       dom = await chrome.tabs.sendMessage(tab.id, { action: 'get_media' });
     }
     const network = await chrome.runtime.sendMessage({ action: 'get_sniffed_media', tabId: tab.id });
+    const currentTab = await chrome.tabs.get(tab.id);
+    if (dom.pageUrl && currentTab.url && dom.pageUrl !== currentTab.url) return;
     const isYoutube = (dom.videos || []).some(item => item.mediaType === 'youtube');
     const next = { images: dom.images || [], videos: MediaUtils.merge([...(dom.videos || []), ...(isYoutube ? [] : network?.videos || [])]) };
     const youtubePage = MediaUtils.youtubePage(next.videos.find(item => item.mediaType === 'youtube')?.src);
@@ -109,9 +144,10 @@ async function load(force = false) {
       const stored = await chrome.storage.session.get('youtube-job:' + youtubePage.id);
       youtubeJob = stored['youtube-job:' + youtubePage.id] || null;
     } else youtubeJob = null;
-    const nextSignature = JSON.stringify([next, youtubeJob]);
+    const nextSignature = JSON.stringify([next, youtubeJob, dom.pageUrl]);
     if (nextSignature !== signature || force || failed) {
-      data = next; signature = nextSignature; failed = false;
+      data = next; signature = nextSignature; failed = false; tab = currentTab;
+      $('pageHost').textContent = tab.url ? new URL(tab.url).hostname || 'Página local' : 'Página atual';
       const available = new Set([...data.images,...data.videos].filter(direct).map(i => i.src));
       selected = new Set([...selected].filter(src => available.has(src))); render();
     }
@@ -133,24 +169,33 @@ document.addEventListener('DOMContentLoaded', async () => {
     try { await chrome.tabs.sendMessage(tab.id, { action: 'scroll_page' }); setTimeout(() => load(true), 900); } catch (_) { message('Não foi possível explorar esta página.'); }
   });
   $('screenshotBtn').addEventListener('click', async () => {
+    $('screenshotBtn').disabled = true;
     try {
       const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (current?.id !== tab?.id) throw new Error('A página ativa mudou. Reabra a extensão.');
       const url = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
-      await chrome.downloads.download({ url, filename: 'captura-' + new Date().toISOString().replace(/[:.]/g,'-') + '.png', conflictAction: 'uniquify' }); message('Captura da área visível guardada.');
+      const id = await chrome.downloads.download({ url, filename: 'captura-' + new Date().toISOString().replace(/[:.]/g,'-') + '.png', conflictAction: 'uniquify' });
+      while (true) {
+        const [download] = await chrome.downloads.search({ id });
+        if (download?.state === 'complete') break;
+        if (download?.state !== 'in_progress') throw new Error('Não foi possível guardar a captura.');
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+      message('Captura da área visível guardada.');
     } catch (e) { message(e.message); }
+    finally { $('screenshotBtn').disabled = false; }
   });
   $('selectAll').addEventListener('change', () => {
     visible().slice(0,limit).filter(direct).forEach(i => { if ($('selectAll').checked) selected.add(i.src); else selected.delete(i.src); }); render();
   });
-  $('downloadSelected').addEventListener('click', async () => {
-    const items = [...data.images,...data.videos].filter(i => selected.has(i.src) && direct(i));
-    downloading = true; updateSelection(); let success = 0;
-    for (const item of items) {
-      try { await download(item); selected.delete(item.src); success++; } catch (_) {}
-    }
-    downloading = false; render(); message(success + ' downloads iniciados.' + (items.length > success ? ' ' + (items.length - success) + ' falharam; continuam selecionados.' : ''));
+  $('clearSelection').addEventListener('click', () => { selected.clear(); render(); });
+  $('downloadSelected').addEventListener('click', () => submitBatch('start_batch', [...selected]));
+  $('retryBatch').addEventListener('click', () => submitBatch('retry_batch'));
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'session' && changes['media-batch']) showBatch(changes['media-batch'].newValue);
   });
+  chrome.storage.session.get('media-batch').then(stored => showBatch(stored['media-batch'])).catch(console.error);
+  chrome.runtime.sendMessage({ action: 'refresh_batch' }).catch(console.error);
   try {
     [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     $('pageHost').textContent = tab?.url ? new URL(tab.url).hostname || 'Página local' : 'Página atual';

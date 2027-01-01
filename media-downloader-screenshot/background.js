@@ -1,6 +1,15 @@
 importScripts('media-utils.js');
 const queues = new Map();
 const youtubePorts = new Map();
+const requests = new Map();
+const navigationTimes = new Map();
+const navigationUrls = new Map();
+const requestFilter = { urls: ['<all_urls>'] };
+function clearNavigation(details) {
+  navigationUrls.set(details.tabId, details.url);
+  navigationTimes.set(details.tabId, details.timeStamp);
+  updateCache(details.tabId, () => []);
+}
 function startYoutube(url, respond) {
   const page = MediaUtils.youtubePage(url);
   if (!page) { respond({ error: 'Ligação do YouTube inválida.' }); return; }
@@ -44,10 +53,24 @@ function updateCache(tabId, mutate) {
   return next;
 }
 chrome.webRequest.onBeforeRequest.addListener(d => {
-  if (d.type === 'main_frame') updateCache(d.tabId, () => []);
-}, { urls: ['<all_urls>'] });
+  if (d.tabId < 0) return;
+  if (d.type === 'main_frame') clearNavigation(d);
+  if (d.type === 'main_frame' || !requests.has(d.requestId)) requests.set(d.requestId, d.timeStamp);
+  if (requests.size > 4096) requests.delete(requests.keys().next().value);
+}, requestFilter);
+chrome.webNavigation.onHistoryStateUpdated.addListener(d => {
+  if (d.frameId === 0 && navigationUrls.get(d.tabId) !== d.url) clearNavigation(d);
+});
+chrome.webNavigation.onReferenceFragmentUpdated.addListener(d => {
+  if (d.frameId === 0) clearNavigation(d);
+});
+for (const event of [chrome.webRequest.onCompleted, chrome.webRequest.onErrorOccurred]) {
+  event.addListener(d => requests.delete(d.requestId), requestFilter);
+}
 chrome.webRequest.onHeadersReceived.addListener(d => {
   if (d.tabId < 0) return;
+  const started = requests.get(d.requestId);
+  if (started === undefined || started < navigationTimes.get(d.tabId)) return;
   const mime = (d.responseHeaders || []).find(h => h.name.toLowerCase() === 'content-type')?.value?.toLowerCase() || '';
   const path = new URL(d.url).pathname;
   if (/\.(ts|m4s)$/i.test(path) || mime.includes('mp2t')) return;
@@ -57,10 +80,80 @@ chrome.webRequest.onHeadersReceived.addListener(d => {
     if (!items.some(i => i.src === d.url)) items.push({ src: d.url, type: 'video', mediaType, origin: 'NETWORK' });
     return items.slice(-400);
   });
-}, { urls: ['<all_urls>'] }, ['responseHeaders']);
+}, requestFilter, ['responseHeaders']);
 chrome.tabs.onRemoved.addListener(id => {
+  navigationTimes.delete(id);
+  navigationUrls.delete(id);
   updateCache(id, () => []).then(() => chrome.storage.session.remove('media:' + id)).catch(() => {});
 });
+
+const BATCH = 'media-batch';
+let batchQueue = Promise.resolve();
+const validDownload = url => typeof url === 'string' && (/^https?:\/\//i.test(url) || /^data:image\/(png|jpeg|webp|gif);/i.test(url));
+function serializeBatch(action) {
+  const result = batchQueue.then(action);
+  batchQueue = result.catch(console.error);
+  return result;
+}
+async function writeBatch(batch) {
+  await chrome.storage.session.set({ [BATCH]: batch });
+}
+async function updateBatch(batch, downloadId) {
+  for (const item of batch.items) {
+    if (downloadId !== undefined && item.id !== downloadId) continue;
+    if (item.state === 'starting') {
+      // The worker exited before recording whether Chrome accepted this request.
+      item.state = 'unknown';
+      item.error = 'Confirma o ficheiro nos downloads do Chrome.';
+      await writeBatch(batch);
+    }
+    if (item.state === 'queued') {
+      item.state = 'starting';
+      await writeBatch(batch);
+      try {
+        item.id = await chrome.downloads.download({ url: item.url, conflictAction: 'uniquify' });
+        item.state = 'in_progress';
+      } catch (error) {
+        item.state = 'failed';
+        item.error = error.message;
+      }
+      await writeBatch(batch);
+    }
+    if (item.state !== 'in_progress') continue;
+    const [download] = await chrome.downloads.search({ id: item.id });
+    if (download?.state === 'in_progress') continue;
+    item.state = download?.state === 'complete' ? 'complete' : 'failed';
+    item.error = download?.error || (download ? undefined : 'O download deixou de estar disponível.');
+    await writeBatch(batch);
+  }
+}
+async function getBatch() {
+  return (await chrome.storage.session.get(BATCH))[BATCH];
+}
+async function refreshBatch(downloadId) {
+  const batch = await getBatch();
+  if (batch) await updateBatch(batch, downloadId);
+}
+async function queueBatch(request) {
+  let batch = await getBatch();
+  if (batch?.items.some(item => ['queued', 'starting', 'in_progress'].includes(item.state))) {
+    throw new Error('Já existe um lote de downloads em curso.');
+  }
+  if (request.action === 'retry_batch') {
+    if (!batch?.items.some(item => item.state === 'failed')) throw new Error('Não há downloads falhados.');
+    batch.items = batch.items.map(item => item.state === 'failed' ? { url: item.url, state: 'queued' } : item);
+  } else {
+    const urls = Array.isArray(request.urls) ? [...new Set(request.urls)] : [];
+    if (!urls.length || !urls.every(validDownload)) throw new Error('A seleção inclui recursos sem download direto.');
+    batch = { items: urls.map(url => ({ url, state: 'queued' })) };
+  }
+  await writeBatch(batch);
+  serializeBatch(refreshBatch);
+}
+chrome.downloads.onChanged.addListener(delta => {
+  if (delta.state) serializeBatch(() => refreshBatch(delta.id));
+});
+serializeBatch(refreshBatch);
 chrome.runtime.onMessage.addListener((r, sender, respond) => {
   if (sender.tab || sender.id !== chrome.runtime.id) return;
   if (r.action === 'download_youtube') { startYoutube(r.url, respond); return true; }
@@ -74,8 +167,16 @@ chrome.runtime.onMessage.addListener((r, sender, respond) => {
       .then(data => respond({ videos: data['media:' + r.tabId] || [] })).catch(e => respond({ error: e.message }));
     return true;
   }
+  if (r.action === 'start_batch' || r.action === 'retry_batch') {
+    serializeBatch(() => queueBatch(r)).then(() => respond({ ok: true }), error => respond({ error: error.message }));
+    return true;
+  }
+  if (r.action === 'refresh_batch') {
+    serializeBatch(refreshBatch).then(() => respond({ ok: true }), error => respond({ error: error.message }));
+    return true;
+  }
   if (r.action === 'download_media') {
-    if (typeof r.url !== 'string' || (!/^https?:\/\//i.test(r.url) && !/^data:image\/(png|jpeg|webp|gif);/i.test(r.url))) {
+    if (!validDownload(r.url)) {
       respond({ error: 'Este recurso não permite download direto.' }); return;
     }
     chrome.downloads.download({ url: r.url, conflictAction: 'uniquify', saveAs: r.saveAs === true })

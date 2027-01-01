@@ -1,14 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
+import {launchFixtureBrowser} from './browser-fixture.js';
 import {readFile} from 'node:fs/promises';
-import {resolve} from 'node:path';
 
 /** Reproduz a linha das capturas num Chrome descartável, sem pedidos à conta YouTube. */
 test('an uploaded row is recognised from its own date column, thumbnail duration and visibility',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   const channel='UC'+'a'.repeat(22),video='abcdefghijk';
   try{
     const context=await browser.newContext();
@@ -44,9 +41,7 @@ test('an uploaded row is recognised from its own date column, thumbnail duration
 });
 
 test('gallery presence paginates only a token-protected table and refuses a changed page or upload dialog',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const channel='UC'+'a'.repeat(22),video='abcdefghijk';
     const context=await browser.newContext();

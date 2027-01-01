@@ -1,5 +1,6 @@
 """Testes locais da ponte; não abrem Chrome nem contactam o YouTube."""
 import io
+from contextlib import closing
 import json
 from pathlib import Path
 import struct
@@ -806,7 +807,7 @@ class BridgeRepairTests(unittest.TestCase):
         import sqlite3
         healthy = self.store.enqueue(str(self.video('a.mp4')), CHANNEL, 'A', '', duration=10)
         broken = self.store.enqueue(str(self.video('b.mp4')), CHANNEL, 'B', '', duration=10)
-        with sqlite3.connect(self.store.database) as db:
+        with closing(sqlite3.connect(self.store.database)) as db, db:
             db.execute("UPDATE jobs SET data='{\"id\":' WHERE id=?", (broken['id'],))
         self.assertEqual([job['id'] for job in self.store.list_jobs()], [healthy['id']])
         self.assertEqual(self.store.get(healthy['id'])['id'], healthy['id'])
@@ -820,7 +821,7 @@ class BridgeRepairTests(unittest.TestCase):
         events = [e for e in self.store.events(broken['id']) if e['kind'] == 'corrupt_job_quarantined']
         self.assertEqual(len(events), 1)  # registado uma só vez
         self.assertIn('Reparado automaticamente', events[0]['data']['message'])
-        with sqlite3.connect(self.store.database) as db:  # a linha fica intacta para reparação manual
+        with closing(sqlite3.connect(self.store.database)) as db, db:  # a linha fica intacta para reparação manual
             self.assertEqual(db.execute('SELECT data FROM jobs WHERE id=?', (broken['id'],)).fetchone()[0], '{"id":')
 
     def test_reads_do_not_wait_for_a_writer_and_writes_retry_until_the_lock_is_released(self):
@@ -881,7 +882,7 @@ class BridgeRepairTests(unittest.TestCase):
         import sqlite3
         job = self.store.enqueue(str(self.video()), CHANNEL, 'A', '', duration=10, auto_start=True)
         self.store.claim(job['id'], self.owner, CHANNEL)
-        with sqlite3.connect(self.store.database) as db:
+        with closing(sqlite3.connect(self.store.database)) as db, db:
             db.execute('UPDATE jobs SET lease_until=1 WHERE id=?', (job['id'],))
         listed = next(x for x in self.store.list_jobs() if x['id'] == job['id'])
         self.assertEqual((listed['state'], listed['attempt']), ('queued', 0))
@@ -893,19 +894,19 @@ class BridgeRepairTests(unittest.TestCase):
         job = self.store.enqueue(str(self.video()), CHANNEL, 'A', '', duration=10, auto_start=True)
         self.store.claim(job['id'], self.owner, CHANNEL)
         self.report(job['id'], 'attempt_started', {})
-        with sqlite3.connect(self.store.database) as db:
+        with closing(sqlite3.connect(self.store.database)) as db, db:
             db.execute('UPDATE jobs SET lease_until=1 WHERE id=?', (job['id'],))
         self.assertEqual(self.store.list_jobs()[0]['state'], 'review')
 
     def test_corrupt_meta_values_do_not_raise(self):
         import sqlite3
-        with sqlite3.connect(self.store.database) as db:
+        with closing(sqlite3.connect(self.store.database)) as db, db:
             for key in ('browser', 'extension_heartbeat', 'workspace_request'):
                 db.execute("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)", (key, '{broken'))
         self.assertEqual(self.store.browser_state(), {})
         self.assertEqual(self.store.extension_heartbeat(), {})
         self.assertIsNone(self.store.workspace_request())
-        with sqlite3.connect(self.store.database) as db:
+        with closing(sqlite3.connect(self.store.database)) as db, db:
             db.execute("UPDATE meta SET value='[1]' WHERE key='workspace_request'")
         self.assertIsNone(self.store.workspace_request())
 
@@ -1048,7 +1049,7 @@ class BridgeForcedScenarioTests(unittest.TestCase):
         second = self.folder / 'b.mp4'
         second.write_bytes(b'other')
         empty = self.store.enqueue(second, CHANNEL, 'B', 'D', duration=10)
-        with sqlite3.connect(self.store.database) as db:
+        with closing(sqlite3.connect(self.store.database)) as db, db:
             row = db.execute('SELECT data FROM jobs WHERE id=?', (empty['id'],)).fetchone()
             data = json.loads(row[0])
             data['channel_id'] = ''
@@ -1071,7 +1072,7 @@ class BridgeForcedScenarioTests(unittest.TestCase):
 
     def test_a_corrupt_event_row_does_not_hide_the_others(self):
         import sqlite3
-        with sqlite3.connect(self.store.database) as db:
+        with closing(sqlite3.connect(self.store.database)) as db, db:
             db.execute("UPDATE events SET data='{broken' WHERE job_id=?", (self.job['id'],))
         events = self.store.events(self.job['id'])
         self.assertTrue(events)

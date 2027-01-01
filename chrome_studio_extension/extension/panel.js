@@ -6,6 +6,34 @@ const privacyLabels={unlisted:'Não listado',private:'Privado',public:'Público'
 const eventLabels={queued:'Adicionado à fila',claimed:'Canal confirmado',attempt_started:'Tentativa iniciada',settings_applied:'Opções aplicadas',upload_progress:'Progresso do envio',video_observed:'Vídeo identificado',upload_received:'Entrega confirmada',processing_pending:'Processamento pendente',processing_verified:'Processamento confirmado',review_required:'Revisão necessária',recovery_required:'Recuperação necessária',duplicate_prevented:'Duplicado evitado',stopped:'Parado',ui_notice:'Informação'};
 Object.assign(eventLabels,{settings_saved:'Opções guardadas pelo Studio',ui_delivery_confirmed:'Envio terminado no Studio · processamento pendente',observation_resumed:'Observação retomada · sem reenvio'});
 Object.assign(eventLabels,{observation_state:'Estado do acompanhamento',observer_claimed:'Nova observação do mesmo envio',observation_lost:'Acompanhamento interrompido',app_paused:'Controlo parado na app',app_resumed:'Controlo retomado na app'});
+const confirmations = new Set(['file_selected', 'settings_saved', 'video_observed', 'upload_received', 'ui_delivery_confirmed', 'processing_verified']);
+
+function nextAction(job) {
+  if (job.stop_requested) return 'Confirma o estado do envio no Studio antes de retomar o controlo na app.';
+  if (job.state === 'review') {
+    if (job.recovery_action === 'fix_environment') return 'Consulta a causa na app e corrige-a antes de retomar o lote.';
+    if (VIDEO.test(job.video_id || '')) return 'Confirma este vídeo no Studio e revê o lote na app antes de iniciar outro envio.';
+    return 'Revê o lote na app e confirma o que ficou no Studio antes de repetir qualquer ação.';
+  }
+  if (job.state === 'verified') return '';
+  if (job.ui_receipt || job.has_receipt) return 'Aguarda a confirmação do processamento no Studio.';
+  if (job.attempt && ['preparing', 'uploading'].includes(job.state)) {
+    return ['recovering', 'stale', 'syncing'].includes(job.observation_state)
+      ? 'Mantém aberto o separador do envio para a extensão retomar o acompanhamento.'
+      : 'Mantém aberto o separador do envio até chegar a confirmação.';
+  }
+  return '';
+}
+
+function lastConfirmation(job) {
+  const known = state.events.filter(event => event.job_id === job.id && confirmations.has(event.kind));
+  const latest = known.reduce((current, event) => !current || event.at > current.at ? event : current, null);
+  if (latest) return `Última confirmação · ${eventLabels[latest.kind] || 'Ficheiro selecionado'} · ${new Date(latest.at).toLocaleString()}`;
+  if (job.state === 'verified') return 'Última confirmação · Processamento confirmado';
+  if (job.ui_receipt || job.has_receipt) return 'Última confirmação · Entrega confirmada';
+  if (job.last_observed_at) return `Última leitura do Studio · ${new Date(job.last_observed_at * 1000).toLocaleString()}`;
+  return '';
+}
 
 /** Cria elementos só com textContent; nomes de ficheiros nunca são interpretados como HTML. */
 function element(tag,text,className=''){const node=document.createElement(tag);node.textContent=text;node.className=className;return node;}
@@ -18,7 +46,22 @@ async function perform(action){if(busy)return;busy=true;$('error').textContent='
 
 /** Apresenta a tarefa com o canal, privacidade e autorização de publicação usados no envio. */
 function renderJobs(){
-  $('jobs').replaceChildren();if(!state)return;$('count').textContent=String(state.jobs.length);
+  $('jobs').replaceChildren();if(!state)return;
+  if (!state.connected || state.queueAvailable === false) {
+    $('count').textContent = '—';
+    const active = state.active;
+    $('jobs').append(element('p', state.connected
+      ? 'A fila local está temporariamente indisponível. Atualiza o painel para consultar o estado.'
+      : 'A ponte local está desligada. Abre a app e usa Ligar para consultar a fila.', 'empty'));
+    if (active?.job_id) {
+      $('jobs').append(element('p', `Último lote registado · ${active.job_id}`, 'muted'));
+      $('jobs').append(element('p', active.state === 'received'
+        ? 'Último registo local: entrega registada. Confirma o processamento no Studio.'
+        : 'Confirma o estado do lote no Studio antes de iniciar outro envio.', 'muted'));
+    }
+    return;
+  }
+  $('count').textContent=String(state.jobs.length);
   if(!state.jobs.length){$('jobs').append(element('p','Sem tarefas. Escolhe Chrome / Studio no Automático da app para preparar um lote.','empty'));return;}
   for(const job of state.jobs){
     const card=element('article','','job');const row=element('div','','row');row.append(element('h3',job.title),element('b',labels[job.state]||job.state,'pill'));card.append(row);
@@ -33,6 +76,10 @@ function renderJobs(){
       card.append(element('p',job.percent>=100?'A finalizar o carregamento (100%)…':`A carregar ${job.percent.toFixed(1)}%${remaining}`,'muted'));
     }
     if(job.stop_requested)card.append(element('p','Controlo parado na app. Um carregamento já iniciado pode continuar no Chrome.','muted'));
+    const confirmation = lastConfirmation(job);
+    if (confirmation) card.append(element('p', confirmation, 'muted'));
+    const action = nextAction(job);
+    if (action) card.append(element('p', action));
     card.append(element('p',job.auto_start?'Autorizado na app: começa apenas num Studio do canal correto.':job.allow_publish?'Guardar/Publicar autorizado nesta tarefa.':'Guardar/Publicar exige revisão manual no Studio.','muted'));
     const actions=element('div','','row');const start=element('button','Iniciar envio deste lote','primary');
     start.disabled=busy||!state.connected||job.state!=='queued'||!!job.attempt||job.stop_requested||channel?.channel_id!==job.channel_id;

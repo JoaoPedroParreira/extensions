@@ -1183,12 +1183,12 @@ api.debugger.onDetach.addListener((source,reason)=>{
 
 /** Lista apenas separadores para os quais esta extensão tem acesso ao Studio. */
 async function status() {
-  let jobs=[],events=[];
-  try {await native.connect();await native.flush();jobs=(await native.request('list_jobs')).jobs;await syncHistory();events=(await native.request('events',{limit:16})).events;} catch(error) {native.lastError=safeMessage(error);}
+  let jobs=[],events=[],queueAvailable=false;
+  try {await native.connect();await native.flush();jobs=(await native.request('list_jobs')).jobs;queueAvailable=true;await syncHistory();events=(await native.request('events',{limit:16})).events;} catch(error) {native.lastError=safeMessage(error);}
   const local=await api.storage.local.get(['bridge_status','bridge_active','bridge_outbox']);
   const tabs=await api.tabs.query({url:'https://studio.youtube.com/*'});
   const errors=await journal.list().catch(()=>[]);
-  return {version:VERSION,connected:!!native.info,info:native.info,error:native.lastError,jobs,events,errors:errors.slice(0,30),
+  return {version:VERSION,connected:!!native.info,queueAvailable,info:native.info,error:native.lastError,jobs,events,errors:errors.slice(0,30),
     tabs:tabs.map(tab=>({id:tab.id,title:tab.title || 'YouTube Studio'})),status:local.bridge_status,
     active:local.bridge_active,pending_events:(local.bridge_outbox || []).length};
 }

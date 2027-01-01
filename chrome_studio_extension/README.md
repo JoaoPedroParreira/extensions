@@ -83,7 +83,7 @@ node --test chrome_studio_extension/tests/flow.test.js chrome_studio_extension/t
 node --test chrome_studio_extension/tests/progress.test.js chrome_studio_extension/tests/worker.test.js
 ```
 
-`tests/dom.test.js` usa Playwright e Chrome instalado, com perfil descartável e **todas as páginas substituídas por HTML local**. Define `VS_PLAYWRIGHT_PATH` para o módulo Playwright se ele não estiver no runtime de desenvolvimento. Não utiliza a conta ou os separadores do utilizador. Não é uma prova de compatibilidade com o Studio real.
+`npm test` na pasta `chrome_studio_extension` executa os testes JavaScript. As suites de navegador usam um perfil descartável e substituem as páginas por HTML local. Usam o módulo Playwright instalado no ambiente ou o do runtime de desenvolvimento. Podes indicar o módulo com `VS_PLAYWRIGHT_PATH` e um executável do Chrome com `VS_CHROME_PATH`. As capturas ficam em `tests/artifacts/`.
 
 A CLI permite ensaiar a fila sem abrir Chrome: `python chrome_studio_extension/bridge/cli.py --help`. Por defeito, tarefas CLI não começam nem publicam automaticamente. O instalador `python chrome_studio_extension/bridge/install_host.py` só gera ficheiros; `--register` é explícito e `--unregister` remove apenas a chave própria, conservando dados e vídeos.
 

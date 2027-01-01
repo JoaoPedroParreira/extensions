@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {readFile,mkdir} from 'node:fs/promises';
+import {artifacts, launchFixtureBrowser} from './browser-fixture.js';
+import {readFile} from 'node:fs/promises';
 import {writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import {fileURLToPath} from 'node:url';
 import {completeUploadForm,snapshotSummary,VIDEO_INPUT_EXPRESSION} from '../extension/studio-flow.js';
 import {selectVideoFile} from '../extension/studio-file.js';
 
 /** Confirma num Chrome descartável que interação real/F5 retiram a autorização de recarga da inspeção. */
 test('inspection guard refuses a page used manually and loses its token after navigation',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext();
     await context.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<button id="manual">Criar</button>'}));
@@ -30,12 +30,11 @@ test('inspection guard refuses a page used manually and loses its token after na
 
 /** Exercita o CDP real e um input criado só depois do clique, sem qualquer upload externo. */
 test('real Chrome selects and verifies the local file while another tab keeps focus',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const folder=await mkdtemp(resolve('chrome_studio_extension/tests/chooser-'));
-  const filepath=resolve(folder,'test.mp4');await writeFile(filepath,'video');
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
+  let folder;
   try{
+    folder=await mkdtemp(resolve(tmpdir(),'studio-chooser-'));
+    const filepath=resolve(folder,'test.mp4');await writeFile(filepath,'video');
     const context=await browser.newContext();
     await context.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<style>ytcp-uploads-dialog{display:block}</style><ytcp-uploads-dialog><input type="file" id="old-input" hidden><button id="select">Selecionar ficheiros</button></ytcp-uploads-dialog>'}));
     const page=await context.newPage();await page.goto('https://studio.youtube.com/');
@@ -53,16 +52,15 @@ test('real Chrome selects and verifies the local file while another tab keeps fo
     assert.equal(await page.locator('#old-input').evaluate(input=>input.files.length),0);
     assert.ok(reports.some(item=>item.kind==='file_selected'));
     assert.equal(await personal.evaluate(()=>document.hasFocus()),true);
-  }finally{await browser.close();await rm(folder,{recursive:true,force:true});}
+  }finally{
+    try { await browser.close(); }
+    finally { if(folder)await rm(folder,{recursive:true,force:true}); }
+  }
 });
 
 /** Exercita o adaptador num Chrome descartável: todos os endereços recebem HTML local, sem conta nem rede Studio. */
 test('Studio adapter handles visible shadow DOM, privacy, ambiguity and publication guards',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH || resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const temporary=resolve('chrome_studio_extension/tests/.browser-profile-temp');await mkdir(temporary,{recursive:true});
-  process.env.TEMP=temporary;process.env.TMP=temporary;
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,args:['--disable-background-networking']});
+  const browser=await launchFixtureBrowser({args:['--disable-background-networking']});
   try{
     const context=await browser.newContext();
     const channel='UC'+'a'.repeat(22);
@@ -91,15 +89,13 @@ test('Studio adapter handles visible shadow DOM, privacy, ambiguity and publicat
     assert.equal((await page.evaluate(()=>VideoStudioContent.snapshot())).ambiguous_channel,true);
     await page.evaluate(()=>{document.querySelector('input[type=file]').setAttribute('data-selected','yes');const second=document.createElement('ytcp-uploads-dialog');second.textContent='Outro upload';document.body.append(second);});
     await assert.rejects(()=>page.evaluate(()=>VideoStudioContent.openUpload()),/candidatos/);
-    await page.screenshot({path:resolve('chrome_studio_extension/tests/fixture.png')});
+    await page.screenshot({path:resolve(artifacts,'fixture.png')});
   }finally{await browser.close();}
 });
 
 /** 0.11.3: um passo automático nunca segue uma ligação (a página do envio mudaria a meio e o Chrome largava-a). */
 test('automatic steps refuse to click a link that would leave the upload page',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH || resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext();
     const channel='UC'+'a'.repeat(22);
@@ -119,9 +115,7 @@ test('automatic steps refuse to click a link that would leave the upload page',a
 
 /** 0.11.4: a leitura da página diz que outras extensões lá estão, se o Tradutor a traduziu, e reconhece a página "Ups" de outro canal. */
 test('snapshot names other extensions, the translator and a no-permission page of another channel',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH || resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext();
     const own='UC'+'d'.repeat(22),other='UC'+'m'.repeat(22);
@@ -145,12 +139,10 @@ test('snapshot names other extensions, the translator and a no-permission page o
 
 /** Verifica o painel real com respostas locais da ponte, incluindo textos potencialmente confundidos com HTML. */
 test('extension dashboard renders queue and review states without HTML injection',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH || resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext({viewport:{width:1000,height:900}});
-    const folder=resolve('chrome_studio_extension/extension');
+    const folder=fileURLToPath(new URL('../extension/',import.meta.url));
     await context.route('**/*',async route=>{
       const name=new URL(route.request().url()).pathname.slice(1);
       if(!/^(dashboard\.html|panel\.(css|js)|core\.js|icons\/48\.png)$/.test(name)){await route.abort();return;}
@@ -159,26 +151,44 @@ test('extension dashboard renders queue and review states without HTML injection
     });
     await context.addInitScript(()=>{
       const channel='UC'+'a'.repeat(22);
-      globalThis.chrome={runtime:{async sendMessage(message){return {ok:true,result:{connected:true,version:'0.1.0',info:{data_dir:'Dados locais · Video Studio'},tabs:[{id:1,title:'YouTube Studio · Canal de teste'}],events:[{at:'2026-10-28T21:00:00Z',kind:'upload_received',data:{message:'Resposta final guardada; processamento pendente.'}}],jobs:[
+      window.bridgeConnected=true;
+      window.actions=[];
+      globalThis.chrome={runtime:{async sendMessage(message){
+        window.actions.push(message.type);
+        const active={job_id:'d'.repeat(32),state:'uploading'};
+        if(!window.bridgeConnected)return {ok:true,result:{connected:false,queueAvailable:false,tabs:[],events:[],jobs:[],active}};
+        return {ok:true,result:{connected:true,queueAvailable:true,version:'0.1.0',info:{data_dir:'Dados locais · Video Studio'},tabs:[{id:1,title:'YouTube Studio · Canal de teste'}],events:[{at:'2026-10-28T21:00:00Z',kind:'upload_received',job_id:'a'.repeat(32),data:{message:'Resposta final guardada; processamento pendente.'}}],jobs:[
         {id:'a'.repeat(32),title:'Lote de gravações · 12–15 setembro',file_size:45*1024**3,duration_seconds:42000,privacy:'unlisted',channel_id:channel,state:'received',video_id:'abcdefghijk',has_receipt:true,auto_start:true},
         {id:'b'.repeat(32),title:'Lote seguinte · à espera de espaço',file_size:38*1024**3,duration_seconds:31000,privacy:'private',channel_id:channel,state:'queued',attempt:0,auto_start:true},
-        {id:'c'.repeat(32),title:'<img src=x onerror="window.injection=true">',file_size:3*1024**3,duration_seconds:3600,privacy:'unlisted',channel_id:channel,state:'review',attempt:1}
+        {id:'c'.repeat(32),title:'<img src=x onerror="window.injection=true">',file_size:3*1024**3,duration_seconds:3600,privacy:'unlisted',channel_id:channel,state:'review',attempt:1},
+        {id:active.job_id,title:'Envio em curso',file_size:3*1024**3,duration_seconds:3600,privacy:'unlisted',channel_id:channel,state:'uploading',attempt:1,percent:45,last_observed_at:1787255880,observation_state:'recovering'}
       ]}};},openOptionsPage(){}}};
     });
     const page=await context.newPage();await page.goto('https://fixture.local/dashboard.html');
     await page.getByText('Entrega confirmada',{exact:true}).waitFor();
-    assert.equal(await page.locator('.job').count(),3);
+    assert.equal(await page.locator('.job').count(),4);
     assert.equal(await page.evaluate(()=>!!window.injection),false);
     assert.equal(await page.locator('.job img').count(),0);
-    await page.screenshot({path:resolve('chrome_studio_extension/tests/panel.png'),fullPage:true});
+    await page.getByText('Última confirmação · Entrega confirmada', {exact:false}).waitFor();
+    await page.getByText('Revê o lote na app e confirma o que ficou', {exact:false}).waitFor();
+    await page.getByText('Mantém aberto o separador do envio para a extensão retomar', {exact:false}).waitFor();
+    await page.screenshot({path:resolve(artifacts,'panel.png'),fullPage:true});
+    await page.evaluate(()=>{window.bridgeConnected=false;});
+    await page.locator('#refresh').click();
+    await page.getByText('A ponte local está desligada', {exact:false}).waitFor();
+    assert.equal(await page.getByText('Último lote registado', {exact:false}).count(),1);
+    assert.equal(await page.getByRole('button',{name:'Iniciar envio deste lote'}).count(),0);
+    await page.evaluate(()=>{window.bridgeConnected=true;});
+    await page.locator('#refresh').click();
+    await page.getByText('Envio em curso',{exact:true}).waitFor();
+    assert.match(await page.locator('.job').filter({hasText:'Envio em curso'}).textContent(), /d{32}/);
+    assert.equal(await page.evaluate(()=>window.actions.includes('start')),false);
   }finally{await browser.close();}
 });
 
 /** Reproduz Criar → Carregar → escolher ficheiro → três Seguintes → Não listado → Guardar, sem rede real. */
 test('Create ignores stale hidden upload items and recognises a visible ARIA item inside a display-contents menu',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext();
     const html='<style>ytcp-uploads-dialog{display:block}</style><button id="create-icon" aria-label="Criar">Criar</button><ytcp-text-menu hidden><button id="stale">Carregar vídeos</button></ytcp-text-menu><div id="portal"></div>';
@@ -204,9 +214,7 @@ test('Create ignores stale hidden upload items and recognises a visible ARIA ite
 
 /** Reproduz Criar → Carregar → escolher ficheiro → três Seguintes → Não listado → Guardar, sem rede real. */
 test('complete screenshot workflow uses the menu and saves automatically during the upload',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH || resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext({viewport:{width:1100,height:900}}),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>ytcp-uploads-dialog{display:block;padding:20px}button{margin:5px}textarea{display:block;width:400px;height:50px}</style><div data-vs-channel-name>Parreira de teste</div><button id="create-icon" aria-label="Criar">Criar</button><button id="dashboard-upload">Carregar vídeos</button><ytcp-text-menu hidden><button id="menu-upload">Carregar vídeos</button></ytcp-text-menu><main id="upload-root"></main>`;
@@ -267,9 +275,7 @@ test('complete screenshot workflow uses the menu and saves automatically during 
 
 /** 0.11.5: a guarda retira janelas embutidas de outras extensões (também em shadow roots e as que aparecem depois). */
 test('foreign extension frames are removed while the guard is on, including shadow roots and late insertions',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext();
     await context.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<div id="host"></div><iframe id="lp" src="chrome-extension://hdokiejnpimakedhajhdlcegeplioahd/frame.html"></iframe><iframe id="own" src="https://studio.youtube.com/x"></iframe>'}));
@@ -295,9 +301,7 @@ test('foreign extension frames are removed while the guard is on, including shad
 
 /** 0.11.6: se a extensão parar a meio (worker morto), a guarda desliga-se sozinha ao fim de 3 min; um adaptador mais novo substitui o antigo. */
 test('the foreign-frame guard switches itself off after 3 minutes and a newer adapter replaces an older one',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext();
     await context.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<div id="x"></div>'}));
@@ -320,9 +324,7 @@ test('the foreign-frame guard switches itself off after 3 minutes and a newer ad
     audiência só em texto-resumo, descrição com placeholder, playlist fora do host habitual com caixa
     nativa, visibilidade em dropdown de botão, Guardar desativado. */
 test('DOM single-page edit: detection, summary audience, placeholder, dropdown visibility, playlist picker, reread proof',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22);
     const title='League of Legends 31-10-2026 a 07-11-2026 - f1ebc6b4';
@@ -381,9 +383,7 @@ test('DOM single-page edit: detection, summary audience, placeholder, dropdown v
     a clicar o gatilho (fecharia a lista em toggle, ~200× em 60 s); fica à espera com
     dropdown_open e a opção, quando renderiza, é escolhida na chamada seguinte. */
 test('DOM visibility dropdown: open menu without target option is never toggled closed',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext();
     const html=`<!doctype html><meta charset="utf-8"><style>textarea{display:block;width:400px}button{margin:4px}</style>
@@ -423,9 +423,7 @@ test('DOM visibility dropdown: open menu without target option is never toggled 
     gatilho é encontrado pelos descendentes visíveis. Um valor errado nunca é inventado: os três
     rótulos juntos continuam a dar null. */
 test('DOM visibility readback: plain button trigger and nested-shadow label are read on the edit page',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext();
     const load=async(html,setup)=>{
@@ -461,9 +459,7 @@ test('DOM visibility readback: plain button trigger and nested-shadow label are 
 /** Host zombi (diálogo fechado mas host visível) não conta como aberto; caixa Polymer sem aria-checked
     no anfitrião é encontrada pelo estado composto e o fecho Concluído (anfitrião+botão interior) fecha. */
 test('DOM picker: zombie host ignored, host checkbox without aria-checked selected and closed',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>
@@ -510,9 +506,7 @@ test('DOM picker: zombie host ignored, host checkbox without aria-checked select
 /** Conteúdo: a pesquisa é DESCOBERTA entre os campos visíveis (sem seletor presumido), escreve o termo
     e as linhas filtradas são a prova; openDraft só clica «Editar rascunho» da linha do ID pedido. */
 test('DOM content search: input discovery filters rows by marker and openDraft clicks only the proven row',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22);
     const row=(id,title)=>`<ytcp-video-row><a id="video-title" href="/video/${id}/edit">${title}</a><span data-vs-status>Carregado</span><button class="edit-draft" onclick="window.draftClicks=(window.draftClicks||0)+1">Editar rascunho</button></ytcp-video-row>`;
@@ -544,9 +538,7 @@ test('DOM content search: input discovery filters rows by marker and openDraft c
     modelo só aceita eventos trusted (blur repõe o modelo); texto direto + evento sintético perde.
     A escada tem de usar execCommand (e o CDP como degrau final), e placeholders não são conteúdo. */
 test('DOM edit page Polymer contenteditable: placeholders vazios, execCommand confirma no modelo, CDP reinsere, sem parecer edição manual',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22);
     const job={title:'League of Legends 31-10-2026 a 07-11-2026 - f1ebc6b4',description:'Descrição do lote'};
@@ -611,9 +603,7 @@ test('DOM edit page Polymer contenteditable: placeholders vazios, execCommand co
     exterior→interior a UM aviso (o contains cru não atravessa a sombra e recusava tudo); com DOIS
     avisos independentes a ambiguidade continua a recusar (fail-safe sem clique cego). */
 test('DOM saved notice nested in shadow root: composed containment finds one notice, ambiguity still refuses',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22);
     const job={video_id:'abcdefghijk',channel_id:channel,title:'Título do lote',description:'Descrição do lote',privacy:'private',allow_publish:true};
@@ -650,9 +640,7 @@ test('DOM saved notice nested in shadow root: composed containment finds one not
 /** Audiência que CONTRADIZ o lote: só uma expansão provada (aria-expanded + rótulo Público) abre
     os rádios; o rádio «não criado» é então clicado e relido. */
 test('DOM edit page audience contradicts job: proven expander opens radios and target is clicked',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>textarea{display:block;width:400px}button{margin:4px}</style>
@@ -691,9 +679,7 @@ test('DOM edit page audience contradicts job: proven expander opens radios and t
     (rádio ou resumo) de «por assinalar»/«não criado» e da pergunta do wizard — só o primeiro
     pode lançar o erro de «detalhes alterados» no fluxo. */
 test('DOM audience_kids_selected: kids checked/summary is positive signal, unset and wizard question are not',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>textarea{display:block;width:400px}button{margin:4px}</style>
@@ -739,9 +725,7 @@ test('DOM audience_kids_selected: kids checked/summary is positive signal, unset
 /** A carregar: «0 formulários» tem de dizer porquê — URL do ID presente mas sinais em falta;
     quando os campos renderizam, os sub-sinais ligam (é isto que a espera sondar). */
 test('DOM edit page loading: snapshot explains missing form signals, then they switch on when fields render',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22);
     await context.route('**/*',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><a href="/channel/${channel}" style="display:none">Canal</a><div>A carregar…</div>`}));
@@ -763,9 +747,7 @@ test('DOM edit page loading: snapshot explains missing form signals, then they s
 
 /** Shadow DOM no dropdown de visibilidade e resumo de audiência com rádios duplicados não podem bloquear a página única. */
 test('DOM edit page shadow visibility dropdown and summary audience with duplicate radios',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22);
     const title='League of Legends 31-10-2026 a 07-11-2026 - f1ebc6b4';
@@ -804,9 +786,7 @@ test('DOM edit page shadow visibility dropdown and summary audience with duplica
 /** Norm 14/12 (DOM): campo com ZWSP de menção + CRLF/sufixo invisível relido igual ao lote
     (normFieldText alargado) não é reescrito: degrau 'already' nos dois campos. */
 test('DOM fillDetails norm: ZWSP mention/CRLF/trailing-only differences are already, not rewritten',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22),zwsp=String.fromCharCode(0x200b);
     const html=`<!doctype html><meta charset="utf-8"><style>textarea{display:block;width:400px}button{margin:4px}</style>
@@ -838,9 +818,7 @@ test('DOM fillDetails norm: ZWSP mention/CRLF/trailing-only differences are alre
     Tem de aceitar pelo resumo pós-expansão, não lançar por rádios duplicados (era o defeito:
     o ramo pós-expansão lançava antes de reler o resumo). */
 test('DOM edit page audience post-expansion duplicate radios + confirming summary is accepted',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>textarea{display:block;width:400px}button{margin:4px}</style>
@@ -884,9 +862,7 @@ test('DOM edit page audience post-expansion duplicate radios + confirming summar
     curta do alargamento broad), e nunca clicar crianças nem o extra apenas broad.
     (Resumo isolado continua coberto nos testes de página única acima.) */
 test('DOM wizard audience dedupe: duplicate templates, shadow host+inner and kids+broad tiers click only not-kids',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext({viewport:{width:1100,height:900}}),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>ytcp-uploads-dialog{display:block;padding:20px}button{margin:4px}textarea{display:block;width:400px;height:40px}</style><div data-vs-channel-name>Canal de teste</div><div data-vs-channel-navigation><a href="/channel/${channel}">Canal</a></div><ytcp-uploads-dialog data-vs-upload-dialog><textarea id="title-textarea"></textarea><textarea id="description-textarea"></textarea><div id="aud-slot"></div><button id="next-button">Seguinte</button></ytcp-uploads-dialog>`;
@@ -972,9 +948,7 @@ test('DOM wizard audience dedupe: duplicate templates, shadow host+inner and kid
 /** Reinjeção a meio da confirmação: a mesma versão volta a registar o ouvinte guardado (sem closure
     nova) e um adaptador substituído repõe saveIntent de globalThis.__vsSaveState. */
 test('DOM reinjection: same-version re-add re-registers the listener and a replaced adapter restores saveIntent',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>ytcp-uploads-dialog{display:block;padding:20px}button,input,textarea{margin:5px}#title-textarea,#description-textarea{display:block}</style><div data-vs-channel-name>Canal de teste</div><ytcp-navigation-drawer><a id="content-link" href="/channel/${channel}/videos/upload">Conteúdo</a></ytcp-navigation-drawer><ytcp-uploads-dialog data-vs-upload-dialog><div id="title-textarea"></div><div id="description-textarea"></div><input type="file"><button role="radio" name="NOT_MFK" onclick="this.setAttribute('aria-checked','true')">Não é para crianças</button><input type="radio" name="UNLISTED"><input type="radio" name="PRIVATE"><input type="radio" name="PUBLIC"><button id="next-button">Seguinte</button><button id="done-button" onclick="window.saved=(window.saved||0)+1">Guardar</button><a href="https://youtu.be/abcdefghijk">Vídeo</a><div data-vs-status>A carregar 0%</div></ytcp-uploads-dialog>`;
@@ -1016,9 +990,7 @@ test('DOM reinjection: same-version re-add re-registers the listener and a repla
 
 /** A prova de releitura repõe-se do mesmo stash e, sem saveIntent, showContent aceita rereadProof. */
 test('DOM reinjection: reread proof is stashed and showContent accepts it without saveIntent',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22),title='Título do lote',description='Descrição do lote';
     const html=`<!doctype html><meta charset="utf-8"><style>textarea{display:block;width:400px}button{margin:4px}</style>
@@ -1055,9 +1027,7 @@ test('DOM reinjection: reread proof is stashed and showContent accepts it withou
     previous_enabled=true via nav, via step_details, resume preenche); H2 sem formulário.
     Chrome descartável, HTML local, sem conta nem rede. */
 test('DOM resume Anterior gate binds content snapshot to flow (D1-D5/H2)',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext({viewport:{width:1100,height:900}}),channel='UC'+'a'.repeat(22);
     const machine=startStep=>`
@@ -1260,9 +1230,7 @@ test('DOM resume Anterior gate binds content snapshot to flow (D1-D5/H2)',async(
     fallback do dropdown (contentor/botão a dizer «Não listado» dentro do radiogroup); e
     setPrivacy clica só o rádio lógico alvo, com anfitrião+interior+clone colapsados a um clique. */
 test('DOM wizard privacy D1: none checked reads null, logical unlisted radio clicked once on screen',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext({viewport:{width:1100,height:900}}),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>
@@ -1320,9 +1288,7 @@ test('DOM wizard privacy D1: none checked reads null, logical unlisted radio cli
 
 /** D3: a privacidade errada nunca é clicada — cada setPrivacy clica só o rádio do valor pedido. */
 test('DOM wizard privacy D3: wrong privacy radios are never clicked',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext({viewport:{width:1100,height:900}}),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>ytcp-uploads-dialog{display:block;padding:20px}button{margin:4px}</style>
@@ -1364,9 +1330,7 @@ test('DOM wizard privacy D3: wrong privacy radios are never clicked',async()=>{
     o mesmo id/texto) não pode lançar «2 candidatos»: save() clica exatamente um representante no
     ecrã, e os gates (allow_publish/privacidade/ID) continuam antes do clique. */
 test('DOM wizard save D2: duplicated Guardar clicks exactly one on-screen representative',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext({viewport:{width:1100,height:900}}),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>
@@ -1406,9 +1370,7 @@ test('DOM wizard save D2: duplicated Guardar clicks exactly one on-screen repres
     pode produzir «unlisted» (regex unlisted-first sobre o contentor): selectedPrivacy é null e
     setPrivacy nunca sai pelo atalho already. */
 test('DOM wizard privacy (e): visibility host containing all three labels never reads as selected',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext({viewport:{width:1100,height:900}}),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>ytcp-uploads-dialog{display:block;padding:20px}ytcp-video-visibility-select{display:block}</style>
@@ -1434,9 +1396,7 @@ test('DOM wizard privacy (e): visibility host containing all three labels never 
     sem texto de passo clássico), e os rádios de visibilidade VISÍVEIS mas fora do ecrã (área
     rolável do diálogo) contam como Visibilidade só no passo Visibilidade. Ligado ao fluxo real. */
 test('DOM wizard Next audit: disabled host/inner-enabled clicked once per step, active-label advance, offscreen visibility radios',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext({viewport:{width:1100,height:600}}),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>ytcp-uploads-dialog{display:block;padding:20px}ytcp-step-label{display:inline-block;padding:4px}ytcp-button{display:inline-block}textarea{display:block;width:400px;height:40px}button{margin:4px}</style>
@@ -1513,9 +1473,7 @@ test('DOM wizard Next audit: disabled host/inner-enabled clicked once per step, 
     representante no ecrã, exatamente 1 clique físico por transição e 0 no clone. Rádios de
     visibilidade fora do ecrã antes do passo 3 e no ecrã no passo 3: hasVisibility false->true. */
 test('DOM wizard Next audit: duplicated offscreen clone + shadow host/inner, exactly one physical click, visibility transition',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext({viewport:{width:1100,height:600}}),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>ytcp-uploads-dialog{display:block;padding:20px}ytcp-step-label{display:inline-block;padding:4px}ytcp-button{display:inline-block}textarea{display:block;width:400px;height:40px}button{margin:4px}</style>
@@ -1573,9 +1531,7 @@ test('DOM wizard Next audit: duplicated offscreen clone + shadow host/inner, exa
     efetivo, primeiro os utilizáveis no ecrã (offscreen ignorado havendo um no ecrã); dois Guardar
     distintos NO ECRÃ continuam a recusar com dump; o chip «Guardado como privado» nunca é candidato. */
 test('DOM wizard save 2cand: closed-shadow host + offscreen clone clicks once on screen, two onscreen Guardar refuse with dump, chip is not a candidate',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext({viewport:{width:1100,height:900}}),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>
@@ -1812,9 +1768,7 @@ test('DOM flow confirm blocks while processing, wizard privacy repeats until rer
     lento sem toggle (1 clique), checked divergente/duplo, dois rótulos, dois gatilhos e o
     critério rival (clique registado: menu fechado + texto mudou de «Pendente»). */
 test('DOM edit visibility Pendente: checked-option readback, slow menu anti-toggle, negatives, click-registered rival',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const channel='UC'+'a'.repeat(22);
     const shell=visHtml=>`<!doctype html><meta charset="utf-8"><style>textarea{display:block;width:400px}button{margin:4px}ytcp-video-visibility-select{display:block;min-height:28px}</style>
@@ -1953,9 +1907,7 @@ test('DOM edit visibility Pendente: checked-option readback, slow menu anti-togg
 /** Desativado a processar falha JÁ com retrato e zero cliques; escada CDP: sintético inerte no
     gatilho/opção escala UMA vez para coordenadas verificadas (rato real no teste = pouso CDP). */
 test('DOM edit visibility: disabled fail-fast with dump and CDP trigger/option rungs land once',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const channel='UC'+'a'.repeat(22);
     const shell=visHtml=>`<!doctype html><meta charset="utf-8"><style>textarea{display:block;width:400px}button{margin:4px}ytcp-video-visibility-select{display:block;min-height:28px}</style>
@@ -2067,9 +2019,7 @@ test('DOM edit visibility: disabled fail-fast with dump and CDP trigger/option r
 /** Ramo <select> nativo da visibilidade: placeholder sem valor lê null; setPrivacy muda o
     selectedIndex + dispara input/change e a releitura devolve o valor (via:'select'). */
 test('DOM edit visibility native select: placeholder reads null, setPrivacy selects and rereads via select',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22);
     const html=`<!doctype html><meta charset="utf-8"><style>textarea{display:block;width:400px}select{display:block;margin:4px}</style>
@@ -2100,9 +2050,7 @@ test('DOM edit visibility native select: placeholder reads null, setPrivacy sele
     filtra pela pesquisa do seletor (com pesquisa) ou rola a lista (sem pesquisa) até a linha
     alvo ser renderizada; contagem/rótulos enumerados viajam no resultado. */
 test('DOM playlist ladder: search filter inside picker and scroll through virtualized list before missing',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const channel='UC'+'a'.repeat(22);
     const load=async(withSearch)=>{
@@ -2191,9 +2139,7 @@ test('DOM playlist ladder: search filter inside picker and scroll through virtua
     regista sujo e reclicar o rádio assinalado não muda nada — Guardar ficava desativado para sempre.
     A retoma tem de reescolher a visibilidade (outra e de volta) para ativar Guardar, guardar e provar. */
 test('DOM single-page draft: Save disabled with matching values forces a real visibility choice, then saves',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22);
     const title='League of Legends 01-12-2026 a 07-12-2026 - a926f65c';
@@ -2241,9 +2187,7 @@ test('DOM single-page draft: Save disabled with matching values forces a real vi
 /** 0.11.x: o X «Guardar e fechar» nunca conta como Guardar; depois de um clique, a confirmação exige
     sinal pós-clique (duas leituras seguidas com Guardar desativado, sem aviso de erro). */
 test('X «Guardar e fechar» fora de save_*; confirmação pós-clique exige duas leituras sem erro',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH||resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext(),channel='UC'+'a'.repeat(22);
     const title='Título do lote';
@@ -2290,9 +2234,7 @@ test('X «Guardar e fechar» fora de save_*; confirmação pós-clique exige dua
 /** 0.11.33: rascunho na página de edição — o lápis «Editar estado» abre uma JANELA com rádios
     (não uma lista); a extensão escolhe o rádio do lote e fecha com Concluído. */
 test('edit page draft: visibility pencil opens a radio dialog that is chosen and closed',async()=>{
-  const runtime=process.env.VS_PLAYWRIGHT_PATH || resolve(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js');
-  const {chromium}=createRequire(import.meta.url)(runtime);
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+  const browser=await launchFixtureBrowser();
   try{
     const context=await browser.newContext();
     const html=`<!doctype html><meta charset="utf-8"><div id="edit">

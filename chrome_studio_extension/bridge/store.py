@@ -173,7 +173,7 @@ class Store(PresenceChecks):
                 if write:
                     db.execute("BEGIN IMMEDIATE")
                 break
-            except sqlite3.OperationalError as error:
+            except BaseException as error:
                 db.close()
                 if not is_locked(error) or time.monotonic() + delay >= deadline:
                     raise

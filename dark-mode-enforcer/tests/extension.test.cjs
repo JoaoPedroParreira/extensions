@@ -103,7 +103,7 @@ test('explicit force converts Sheets even when page chrome is dark', () => {
 });
 test('Sheets conversion can be disabled independently and exceptions win', () => {
     const p = page({ dme_custom: { sheets: false } }, 'rgb(10, 10, 10)', 'rgb(10, 10, 10)', true);
-    assert.equal(p.status(), 'native');
+    assert.equal(p.status(), 'editor-original');
     p.change({ dme_custom: { sheets: true }, dme_sites: { 'docs.google.com': 'off' } });
     assert.equal(p.status(), 'excluded');
     assert.equal(p.gridAttrs['data-dme-surface'], undefined);

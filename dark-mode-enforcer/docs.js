@@ -4,9 +4,10 @@
     const root=document.documentElement;
     let settings={},last='';
     const pageSelector='.kix-page, .kix-page-paginated';
-    let scheduled=false;
+    let frame=0;
     function pages() {
-        scheduled=false;
+        frame=0;
+        if (!last) return;
         const paint=root.getAttribute('data-dme-docs-paint');
         root.removeAttribute('data-dme-docs-paint');
         for(const page of document.querySelectorAll(pageSelector)) {
@@ -17,12 +18,11 @@
         if(paint)root.setAttribute('data-dme-docs-paint',paint);
     }
     function schedule() {
-        if(!scheduled){scheduled=true;requestAnimationFrame(pages);}
+        if(last && !frame)frame=requestAnimationFrame(pages);
     }
     const observer=new MutationObserver(records=>{
         if(records.some(record=>record.type==='attributes'||[...record.addedNodes].some(node=>node.nodeType===1)))schedule();
     });
-    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class']});
     function apply() {
         const mode=(settings.dme_sites||{})[location.hostname]||'auto';
         const active=settings.dme_enabled!==false && mode!=='off' && DME.normalize(settings.dme_custom).docs;
@@ -30,8 +30,20 @@
         const value=active?JSON.stringify({theme}):'';
         if (value===last) return;
         last=value;
-        if (active) { root.setAttribute('data-dme-docs-paint',value); root.setAttribute('data-dme-docs-theme',theme); pages(); }
-        else { root.removeAttribute('data-dme-docs-paint'); root.removeAttribute('data-dme-docs-theme'); }
+        if (active) {
+            root.setAttribute('data-dme-docs-paint',value);
+            root.setAttribute('data-dme-docs-theme',theme);
+            observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class']});
+            cancelAnimationFrame(frame);
+            pages();
+        } else {
+            observer.disconnect();
+            cancelAnimationFrame(frame);
+            frame=0;
+            root.removeAttribute('data-dme-docs-paint');
+            root.removeAttribute('data-dme-docs-theme');
+            for (const page of document.querySelectorAll('[data-dme-docs-light]')) page.removeAttribute('data-dme-docs-light');
+        }
         // Request repaint without editing content or document formatting.
         window.dispatchEvent(new Event('resize'));
     }

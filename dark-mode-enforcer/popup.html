@@ -5,10 +5,10 @@
 <header><span class="moon" aria-hidden="true">☾</span><div><h1>Dark Mode</h1><p>Uma web mais confortável.</p></div><label class="switch"><input type="checkbox" id="toggleSwitch" aria-label="Ativar modo escuro" disabled><span></span></label></header>
 <main>
 <div class="status" role="status" id="statusText">A carregar…</div>
-<section><label for="themeSelect">Tonalidade</label><p>Escolhe a luz que combina contigo.</p><select id="themeSelect" disabled><option value="black">Black · Preto</option><option value="default">Original · Neutro</option><option value="purple">Violeta · Suave</option><option value="blue">Azul · Meia-noite</option><option value="warm">Castanho · Quente</option><option value="yellow">Âmbar · Aconchegante</option></select><div class="preview" id="preview" data-theme="default" aria-hidden="true"><span></span><i></i><i></i><b></b></div></section>
+<section><label for="themeSelect">Tonalidade</label><p>Escolhe a luz que combina contigo.</p><select id="themeSelect" disabled><option value="black">Black · Preto</option><option value="default">Original · Neutro</option><option value="purple">Violeta · Suave</option><option value="blue">Azul · Meia-noite</option><option value="warm">Castanho · Quente</option><option value="yellow">Âmbar · Aconchegante</option></select><div class="preview" id="preview" data-theme="default" aria-hidden="true"><span>Texto de exemplo</span><i>Ligação</i><b>Campo de texto</b></div></section>
 <section><label for="siteSelect">Neste site</label><p id="siteName">A identificar o site…</p><select id="siteSelect" disabled><option value="auto">Automático</option><option value="force">Forçar modo escuro</option><option value="off">Manter o original</option></select></section>
 <details id="customSection"><summary>Personalizar</summary>
-<p class="hint">Ajustes globais, aplicados aos sites convertidos.</p>
+<p class="hint">Ajustes globais. No Docs, aplica-se apenas a tonalidade.</p>
 <label class="range-label" for="brightness">Brilho <output id="brightnessValue">100%</output></label>
 <input type="range" id="brightness" min="60" max="120" step="5" value="100">
 <label class="range-label" for="contrast">Contraste <output id="contrastValue">100%</output></label>
@@ -17,7 +17,7 @@
 <input type="range" id="saturation" min="0" max="150" step="5" value="100">
 <p class="hint">Imagens e vídeos mantêm sempre as cores originais.</p>
 <label class="check-row"><input type="checkbox" id="sheets" checked> Escurecer a folha no Google Sheets</label>
-<label class="check-row"><input type="checkbox" id="docs" checked> Escurecer páginas claras no Google Docs</label><p class="hint">No Sheets, os fundos e o texto recebem o tema; as imagens mantêm as cores.</p>
+<label class="check-row"><input type="checkbox" id="docs" checked> Escurecer páginas claras no Google Docs</label><p class="hint">A exceção de docs.google.com abrange Docs e Sheets. As imagens mantêm as cores.</p>
 <button type="button" id="resetCustom">Repor ajustes</button>
 </details>
 </main><footer>No automático, respeita o tema escuro do próprio site.</footer><script src="settings.js"></script><script src="popup.js"></script>

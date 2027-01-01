@@ -11,7 +11,11 @@ const assert = require('node:assert/strict');
             let listener;
             window.chrome = {
                 storage: { sync: { get: (keys, fn) => fn({ dme_enabled: true, dme_theme: 'purple' }) }, onChanged: { addListener: fn => listener = fn } },
-                runtime: { onMessage: { addListener() {} } }
+                runtime: { onMessage: { addListener: fn => window.dmeStatus = () => {
+                    let result;
+                    fn({ action: 'getStatus' }, {}, value => result = value.status);
+                    return result;
+                } } }
             };
             window.changeSettings = value => listener(Object.fromEntries(Object.entries(value).map(([key,newValue]) => [key,{newValue}])), 'sync');
         });
@@ -27,6 +31,26 @@ const assert = require('node:assert/strict');
         await page.evaluate(() => window.changeSettings({ dme_sites:{} }));
         assert.equal(await page.locator('html').getAttribute('data-dme-scope'), null);
         assert.deepEqual(await page.locator('#island').evaluate(e => ({bg:getComputedStyle(e).backgroundColor,color:getComputedStyle(e).color})), original);
+        await page.addStyleTag({ content: 'html,body{background:#121212} #app.light{background:white;color:black} dialog::backdrop{background:white}' });
+        await page.locator('#app').evaluate(node => node.classList.add('light'));
+        await page.waitForFunction(() => window.dmeStatus() === 'active');
+        await page.locator('#app').evaluate(node => {
+            const replacement = node.cloneNode(true);
+            replacement.classList.remove('light');
+            node.replaceWith(replacement);
+        });
+        await page.waitForFunction(() => window.dmeStatus() === 'native');
+        await page.evaluate(() => {
+            const dialog = document.createElement('dialog');
+            dialog.style.cssText = 'width:90vw;height:90vh;background:white';
+            document.body.append(dialog);
+            dialog.showModal();
+        });
+        await page.waitForTimeout(300);
+        assert.equal(await page.evaluate(() => window.dmeStatus()), 'native');
+        await page.locator('dialog').evaluate(node => node.remove());
+        await page.locator('#app').evaluate(node => node.classList.add('light'));
+        await page.waitForFunction(() => window.dmeStatus() === 'active');
         console.log('Native dark theme passed: inner SPA detection, untouched light panels and controls, theme changes, explicit force, restoration to automatic.');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error);process.exitCode=1; });

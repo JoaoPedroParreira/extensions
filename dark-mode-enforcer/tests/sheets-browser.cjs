@@ -69,6 +69,37 @@ const assert = require('node:assert/strict');
         assert.equal(result.corner, 'rgb(0, 0, 0)');
         assert.equal(result.input, 'rgb(16, 16, 16)');
         assert.equal(result.avatarFilter, 'none');
+
+        const mounting = await browser.newPage();
+        await mounting.route('https://docs.google.com/spreadsheets/**', route => route.fulfill({
+            contentType: 'text/html',
+            body: '<body style="background:white"><main id="docs-editor"></main></body>'
+        }));
+        await mounting.goto('https://docs.google.com/spreadsheets/d/local-test/edit');
+        await mounting.evaluate(() => {
+            let listener;
+            window.chrome = {
+                storage: {
+                    sync: { get: (_, callback) => callback({ dme_sites: { 'docs.google.com': 'force' } }) },
+                    onChanged: { addListener: callback => listener = callback }
+                },
+                runtime: { onMessage: { addListener() {} } }
+            };
+            window.setSheets = sheets => listener({ dme_custom: { newValue: { sheets } } }, 'sync');
+        });
+        await mounting.addStyleTag({ content: fs.readFileSync('styles.css','utf8') });
+        for (const file of ['settings.js', 'content.js']) {
+            await mounting.addScriptTag({ content: fs.readFileSync(file, 'utf8') });
+        }
+        assert.equal(await mounting.locator('html').getAttribute('data-dme-scope'), null);
+        await mounting.locator('main').evaluate(editor => editor.innerHTML = '<div id="waffle-grid-container"></div>');
+        await mounting.waitForSelector('#waffle-grid-container[data-dme-surface]', { state: 'attached' });
+        await mounting.locator('main').evaluate(editor => editor.innerHTML = '<div class="grid-container"></div>');
+        await mounting.waitForSelector('.grid-container[data-dme-surface]', { state: 'attached' });
+        assert.equal(await mounting.locator('[data-dme-surface]').count(), 1);
+        await mounting.evaluate(() => window.setSheets(false));
+        assert.equal(await mounting.locator('html').getAttribute('data-dme-scope'), null);
+        assert.equal(await mounting.locator('[data-dme-surface]').count(), 0);
         console.log('Sheets browser regression passed: header/tabs black, cells themed, image pixels unchanged, other canvases untouched, disabling restores paint.');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

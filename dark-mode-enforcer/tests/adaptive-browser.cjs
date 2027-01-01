@@ -44,6 +44,59 @@ const assert = require('node:assert/strict');
         assert.equal(await page.locator('#green').evaluate(e => getComputedStyle(e).webkitTextFillColor), 'rgb(39, 174, 96)');
         assert.ok(await page.locator('#link').evaluate(e => DME.contrast(DME.color(getComputedStyle(e).webkitTextFillColor), [30,21,40])) >= 4.5);
         await page.screenshot({ path: 'tests/adaptive-preview.png' });
+        await page.locator('main').evaluate(main => {
+            main.insertAdjacentHTML('beforeend', '<input id="form-field" placeholder="Search" style="border:1px solid #222;background:white;color:#111">');
+        });
+        const field = page.locator('#form-field');
+        await field.focus();
+        const originalBox = await field.boundingBox();
+        for (const theme of ['default', 'black', 'purple', 'blue', 'warm', 'yellow']) {
+            await page.evaluate(value => window.changeSettings({ dme_theme: value }), theme);
+            await page.waitForFunction(() => document.getElementById('form-field').hasAttribute('data-dme-adaptive-ink'));
+            const form = await field.evaluate(input => {
+                const style = getComputedStyle(input);
+                const placeholder = getComputedStyle(input, '::placeholder');
+                return {
+                    contrast: DME.contrast(DME.color(placeholder.color), DME.color(style.backgroundColor)),
+                    outline: style.outlineStyle
+                };
+            });
+            assert.ok(form.contrast >= 4.5, theme);
+            assert.equal(form.outline, 'solid');
+            assert.deepEqual(await field.boundingBox(), originalBox);
+        }
+        await page.evaluate(() => {
+            const longTasks = [];
+            const observer = new PerformanceObserver(entries => longTasks.push(...entries.getEntries()));
+            observer.observe({ type: 'longtask' });
+            window.finishStress = () => {
+                observer.disconnect();
+                return { elapsed: Math.round(performance.now() - start), longTasks: longTasks.length };
+            };
+            const start = performance.now();
+            const list = document.createElement('section');
+            list.id = 'stress-list';
+            const rows = new Array(5000).fill('<p style="background:white;color:#352080">Row</p>');
+            list.innerHTML = rows.join('');
+            document.body.append(list);
+            for (let update = 0; update < 20; update++) list.className = 'update-' + update;
+            window.changeSettings({ dme_theme: 'blue' });
+        });
+        await page.waitForFunction(() => {
+            const last = document.querySelector('#stress-list :last-child');
+            return last?.hasAttribute('data-dme-adaptive-ink') &&
+                getComputedStyle(last).backgroundColor === 'rgb(15, 25, 42)';
+        });
+        const rulesBefore = await page.locator('#dme-readable-ink').evaluate(style => style.sheet.cssRules.length);
+        await page.locator('#stress-list').evaluate(list => {
+            list.lastElementChild.removeAttribute('data-dme-adaptive-ink');
+            for (let update = 0; update < 10; update++) list.className = 'repeat-' + update;
+        });
+        await page.waitForSelector('#stress-list :last-child[data-dme-adaptive-ink]');
+        const rulesAfter = await page.locator('#dme-readable-ink').evaluate(style => style.sheet.cssRules.length);
+        assert.equal(rulesAfter, rulesBefore);
+        console.log('5,000-row repaint and rescan:', await page.evaluate(() => window.finishStress()));
+        await page.locator('#stress-list').evaluate(list => list.remove());
         await page.evaluate(() => window.changeSettings({ dme_enabled: false }));
         assert.equal(await page.locator('#white').evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(247, 250, 252)');
         assert.equal(await page.locator('#neutral').evaluate(e => getComputedStyle(e).color), 'rgb(53, 60, 65)');

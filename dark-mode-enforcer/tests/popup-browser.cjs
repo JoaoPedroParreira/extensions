@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
         await page.addStyleTag({ content: fs.readFileSync('popup.css', 'utf8') });
         await page.evaluate(() => {
             let listener;
-            const saved = { dme_enabled: true, dme_theme: 'black' };
+            const saved = { dme_enabled: true, dme_theme: 'black', dme_custom: { preserveMedia: false } };
             window.chrome = {
                 storage: {
                     sync: {
@@ -35,6 +35,9 @@ const assert = require('node:assert/strict');
         await page.locator('#brightness').dispatchEvent('change');
         await page.waitForFunction(() => window.testSaved.dme_custom?.brightness === 80);
         assert.equal(await page.locator('#brightnessValue').textContent(), '80%');
+        assert.equal(await page.evaluate(() => window.testSaved.dme_custom.preserveMedia), false);
+        assert.equal(await page.locator('#preview').evaluate(node => getComputedStyle(node).backgroundColor),
+            await page.evaluate(() => 'rgb(' + DME.color(DME.palette('black', window.testSaved.dme_custom)[0]).slice(0, 3).join(', ') + ')'));
         await page.locator('#resetCustom').click();
         await page.waitForFunction(() => window.testSaved.dme_custom.brightness === 100);
         await page.locator('#themeSelect').selectOption('yellow');

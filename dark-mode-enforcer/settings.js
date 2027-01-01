@@ -2,6 +2,14 @@
 globalThis.DME = (() => {
     const defaults = { brightness: 100, contrast: 100, saturation: 100, preserveMedia: true, sheets: true, docs: true };
     const themes = ['default', 'black', 'purple', 'blue', 'warm', 'yellow'];
+    const palettes = {
+        black: ['#000000', '#101010', '#272727'],
+        default: ['#121317', '#1c1e24', '#343742'],
+        purple: ['#1e1528', '#2a2037', '#493959'],
+        blue: ['#0f192a', '#19283d', '#33445d'],
+        warm: ['#201913', '#30271f', '#504237'],
+        yellow: ['#231c0d', '#342a17', '#534528']
+    };
     const keys = ['dme_enabled', 'dme_theme', 'dme_sites', 'dme_custom'];
     function normalize(value = {}) {
         const result = { ...defaults };
@@ -69,7 +77,10 @@ globalThis.DME = (() => {
         }
         return [target, target, target];
     }
-    return { defaults, themes, keys, normalize, filter, color, adjust, contrast, readable };
+    function palette(theme, custom) {
+        return (Object.hasOwn(palettes, theme) ? palettes[theme] : palettes.default).map(hex => adjust(hex, custom));
+    }
+    return { defaults, themes, keys, normalize, filter, color, adjust, contrast, readable, palette };
 })();
 
 

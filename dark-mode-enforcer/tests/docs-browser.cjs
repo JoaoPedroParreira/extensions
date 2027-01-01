@@ -29,6 +29,11 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  await page.evaluate(()=>window.changeSettings({dme_enabled:false}));
  assert.equal(await page.locator('.light').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)');
  assert.equal(await page.locator('html').getAttribute('data-dme-docs-paint'),null);
+ assert.equal(await page.locator('[data-dme-docs-light]').count(),0);
+ await page.evaluate(()=>document.querySelector('.light').insertAdjacentHTML('afterend','<div class="kix-page light" id="new-page"></div>'));
+ assert.equal(await page.locator('#new-page').getAttribute('data-dme-docs-light'),null);
+ await page.evaluate(()=>window.changeSettings({dme_enabled:true}));
+ assert.equal(await page.locator('#new-page').getAttribute('data-dme-docs-light'),'');
  console.log('Docs regression passed: dark chrome, light/dark document pages, original image pixels, original dark-page colors, and disabling.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

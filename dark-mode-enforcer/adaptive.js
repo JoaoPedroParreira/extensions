@@ -7,7 +7,7 @@
     const inkStyle = document.createElement('style');
     inkStyle.id = 'dme-readable-ink';
     root.appendChild(inkStyle);
-    let scheduled = false;
+    let frame = 0, walk, signature, prunePending = false;
     const selector = 'body, div, span, p, a, section, article, header, footer, main, nav, aside, blockquote, pre, code, table, tbody, tr, td, th, label, select, option, input, textarea, button, details, summary, h1, h2, h3, h4, h5, h6, li, ul, ol, strong, em, b, i, u, font, small, mark';
     function rgb(color) {
         const values = DME.color(color);
@@ -31,9 +31,15 @@
     }
     function inspect(element) {
         if (!element.matches(selector) || element.closest('svg, picture, canvas, video, [role="img"]')) return;
+        const transition = getComputedStyle(element).transitionDuration;
+        const moving = transition.split(',').some(duration => parseFloat(duration) > 0);
+        if (moving) element.setAttribute('data-dme-inspecting', '');
+        try { paint(element); }
+        finally { if (moving) element.removeAttribute('data-dme-inspecting'); }
+    }
+    function paint(element) {
         element.removeAttribute('data-dme-adaptive-bg');
         element.removeAttribute('data-dme-adaptive-ink');
-        element.removeAttribute('data-dme-adaptive-border');
         const original = getComputedStyle(element);
         const background = rgb(original.backgroundColor);
         if (original.backgroundImage === 'none' && background && (background[3] ?? 1) > .5 && luma(background) > 180) {
@@ -51,45 +57,75 @@
         element.setAttribute('data-dme-adaptive-ink', key);
         if (!inkRules.has(key)) {
             inkRules.add(key);
-            inkStyle.textContent += 'html[data-dme-scope="adaptive"] [data-dme-adaptive-ink="' + key + '"]{color:rgb(' + readable.join(',') + ')!important;}';
+            const sheet = inkStyle.sheet;
+            sheet.insertRule('html[data-dme-scope="adaptive"] [data-dme-adaptive-ink="' + key + '"]{color:rgb(' + readable.join(',') + ')!important;}', sheet.cssRules.length);
         }
     }
     function flush() {
-        scheduled = false;
-        if (root.getAttribute('data-dme-scope') !== 'adaptive') { pending.clear(); return; }
-        const elements = new Set();
-        for (const node of pending) {
-            if (!node.isConnected) continue;
-            if (node.matches(selector)) elements.add(node);
-            for (const child of node.querySelectorAll(selector)) elements.add(child);
-        }
-        pending.clear();
-        const iterator = elements.values();
-        function batch() {
-            if (root.getAttribute('data-dme-scope') !== 'adaptive') return;
-            root.setAttribute('data-dme-inspecting', '');
-            try { for (let i = 0; i < 80; i++) {
-                const next = iterator.next();
-                if (next.done) return;
-                if (next.value.isConnected) inspect(next.value);
+        frame = 0;
+        if (root.getAttribute('data-dme-scope') !== 'adaptive') return;
+        const deadline = performance.now() + 8;
+        for (let count = 0; count < 80 && (count === 0 || performance.now() < deadline); count++) {
+            if (!walk) {
+                const node = pending.values().next().value;
+                if (!node) break;
+                pending.delete(node);
+                if (!node.isConnected) continue;
+                walk = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
+                inspect(node);
+                continue;
             }
-            } finally { root.removeAttribute('data-dme-inspecting'); }
-            requestAnimationFrame(batch);
+            const node = walk.root.isConnected && walk.nextNode();
+            if (node) inspect(node);
+            else walk = null;
         }
-        batch();
+        if (walk || pending.size) schedule();
+        else if (prunePending) {
+            prunePending = false;
+            const used = new Set([...document.querySelectorAll('[data-dme-adaptive-ink]')].map(node =>
+                node.getAttribute('data-dme-adaptive-ink')));
+            const sheet = inkStyle.sheet;
+            for (let index = sheet.cssRules.length - 1; index >= 0; index--) {
+                const key = sheet.cssRules[index].selectorText.match(/data-dme-adaptive-ink="([^"]+)"/)?.[1];
+                if (key && !used.has(key)) {
+                    sheet.deleteRule(index);
+                    inkRules.delete(key);
+                }
+            }
+        }
     }
+    function schedule() { if (!frame) frame = requestAnimationFrame(flush); }
     function queue(node) {
         if (root.getAttribute('data-dme-scope') !== 'adaptive' || !node?.querySelectorAll) return;
+        for (let parent = node; parent; parent = parent.parentElement) if (pending.has(parent)) return;
+        for (const previous of pending) if (node.contains(previous)) pending.delete(previous);
         pending.add(node);
-        if (!scheduled) { scheduled = true; requestAnimationFrame(flush); }
+        schedule();
     }
-    const scopeObserver = new MutationObserver(() => queue(document.body));
+    const scopeObserver = new MutationObserver(() => {
+        const current = root.getAttribute('data-dme-scope') === 'adaptive' ?
+            document.getElementById('dme-custom-style').textContent : null;
+        if (current === signature) return;
+        signature = current;
+        cancelAnimationFrame(frame);
+        frame = 0;
+        pending.clear();
+        walk = null;
+        prunePending = true;
+        queue(document.body);
+    });
     scopeObserver.observe(root, { attributes: true, attributeFilter: ['data-dme-scope', 'data-dme-theme'] });
     function start() {
         const observer = new MutationObserver(records => {
             for (const record of records) {
                 if (record.type === 'attributes') queue(record.target);
-                else for (const node of record.addedNodes) if (node.nodeType === 1 && node.tagName !== 'STYLE' && node.tagName !== 'SCRIPT') queue(node);
+                else {
+                    for (const node of record.addedNodes) if (node.nodeType === 1 && node.tagName !== 'STYLE' && node.tagName !== 'SCRIPT') queue(node);
+                    if (root.getAttribute('data-dme-scope') === 'adaptive' && record.removedNodes.length) {
+                        prunePending = true;
+                        schedule();
+                    }
+                }
             }
         });
         observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'open', 'aria-expanded'] });

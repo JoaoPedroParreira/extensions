@@ -127,13 +127,31 @@ html[data-dme-scope="adaptive"] {
     color-scheme: dark;
 }
 
+html[data-dme-scope="adaptive"] :is([data-dme-adaptive-bg], [data-dme-adaptive-ink]):is(
+    input, select, textarea, button
+):not(:disabled) {
+    border-color: color-mix(in srgb, currentColor 65%, transparent);
+}
+html[data-dme-scope="adaptive"] :is(input, textarea)[data-dme-adaptive-ink]::placeholder {
+    color: currentColor;
+    opacity: 1;
+}
+html[data-dme-scope="adaptive"] :is([data-dme-adaptive-bg], [data-dme-adaptive-ink]):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+html[data-dme-scope="adaptive"] :is([data-dme-adaptive-bg], [data-dme-adaptive-ink])::selection {
+    color: #fff;
+    background-color: #30518a;
+}
+
 
 
 
 /* Synchronous color inspection must see the original endpoints of transitions,
    not a halfway animation caused by our temporary measurement attributes. */
 html[data-dme-measuring], html[data-dme-measuring] *,
-html[data-dme-inspecting], html[data-dme-inspecting] * {
+html[data-dme-scope="adaptive"] [data-dme-inspecting] {
     transition: none !important;
 }
 

@@ -20,9 +20,9 @@ select:disabled { opacity: .5; cursor: default; }
 .switch input:checked + span::after { transform: translateX(18px); }
 .switch input:focus-visible + span { outline: 2px solid #baa5ff; outline-offset: 3px; }
 .switch input:disabled + span { opacity: .5; }
-.preview { --surface: #16171b; background: var(--surface); border: 1px solid #373844; border-radius: 10px; padding: 14px; margin-top: 10px; height: 76px; position: relative; }
-.preview[data-theme="purple"] { --surface: #231b2e; }.preview[data-theme="blue"] { --surface: #172337; }.preview[data-theme="warm"] { --surface: #2b241e; }.preview[data-theme="yellow"] { --surface: #30291a; }
-.preview span,.preview i { display: block; width: 45%; height: 6px; background: #d2d0db; border-radius: 4px; margin-bottom: 8px; }.preview i { width: 64%; background: #62616d; }.preview i:last-of-type { width: 53%; }.preview b { position: absolute; width: 40px; height: 26px; background: #9d83ef; right: 14px; top: 24px; border-radius: 7px; }
+.preview { background: var(--surface, #121317); color: var(--ink, #e8e8ee); border: 1px solid var(--border, #343742); border-radius: 10px; padding: 10px 12px; margin-top: 10px; display: grid; gap: 5px; }
+.preview i { color: var(--link, #8ab4f8); font-style: normal; text-decoration: underline; }
+.preview b { width: fit-content; color: var(--field-ink, #e8e8ee); background: var(--field, #1c1e24); border: 1px solid var(--border, #343742); border-radius: 4px; padding: 2px 6px; font-weight: normal; }
 #siteName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 footer { padding: 16px 22px 20px; border-top: 1px solid #272938; color: #a6a6bc; font-size: 11px; line-height: 1.6; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -36,6 +36,4 @@ input[type="range"] { width: 100%; accent-color: #aa8ef7; margin: 4px 0; }
 input[type="checkbox"] { accent-color: #aa8ef7; }
 button { border: 1px solid #464057; border-radius: 8px; padding: 9px 12px; color: #d8cdf6; background: #272236; font: inherit; cursor: pointer; }
 button:hover { background: #352e49; }
-.preview[data-theme="black"] { --surface: #000; }
-.preview[data-theme="black"] b { background: #999; }
 body { max-height: 580px; overflow-y: auto; }
